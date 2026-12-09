@@ -16,5 +16,14 @@
       "bytes": 28499449,
       "sha256": "d576ba4375f82ec7bac186d4119265646309206b0a4fdafe0ba87711e887132b"
     }
+  },
+  "full_effects_build_inputs": {
+    "name": "MHRS-Style-Long-Sword-v1.0.0-Recomp-FullEffects-BuildInputs.zip",
+    "bytes": 4170286,
+    "sha256": "f85fc1965b8fd025ab464e8537139fad2850134c742d0c1cdd3fb1eb25c3f4b8",
+    "contents": [
+      "full-effects Forge NRO",
+      "paired native effects ARC"
+    ]
   }
 }

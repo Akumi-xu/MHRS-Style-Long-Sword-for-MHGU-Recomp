@@ -1,23 +1,60 @@
-# 全特效分支转换 / Porting full effects to another Recomp branch
+# 从普通版自建全特效 / Build full effects from the standard mod
+
+[Windows 中文](full-effects-windows.md#中文) · [Android 中文](full-effects-android.md#中文) · [Windows in English](full-effects-windows.md#english) · [Android in English](full-effects-android.md#english)
 
 ## 中文
 
-普通版装入现有 Recomp，从 GU 引擎播放内置特效。全特效版沿用相同的玩法与音效，并由定制宿主增加多层刀光、场景折射与深度遮挡。转换需要成套的全特效 NRO、`romfs/` 和 `iai_scene/`。可以从同版已有的 Windows 全特效配置或 Android 全特效 APK 解出，也可从自己的本地素材构建。普通版 ZIP 本身没有这套场景资源。
+普通版提供招式、动作、装备、音效、HUD、震动及 GU 引擎内效果。全特效版沿用这些内容，再由定制 Recomp 渲染多层刀光、场景折射及遮挡。
 
-1. **建立基线。** 用目标分支和自己的 MHGU 1.4.0 游戏文件启动，先确认普通版的 Forge NRO 能加载、太刀能出招。测试使用副本存档。换上全特效版时，单独加载它的 `romfs/`，其中 NRO、动作、音效和特效 ARC 成套保留。
-2. **接入宿主。** [宿主源码](../rise-v1/host/)包含 Forge 桥接、相机快照、Vulkan 绘制和着色器。上游 Recomp 0.21.7 可使用 [接入脚本](../rise-v1/host/apply_recomp_0217.py)，传入固定版本的本地源码目录。Relink 和其他分支需按实际接口移植，不能直接套用脚本。
-3. **移植三个接点。** 在 `runtime/forge.c` 把 `iai_bridge.inc` 接入 HLE 注册区，保证 `forge_iai_scene_sample_v18` 与 `iai_snapshot.h` 布局匹配。在 Vulkan 主场景创建 framebuffer 时记录场景颜色和 framebuffer，在光照后、泛光及 HUD 前调用 `iai_draw()`。在相机路径允许 `MHGU_IAI_SCENE` 开启时记录相机，即使 FSR 关闭。折射需要结束和恢复 render pass，换分支时先用 SDR、关闭 MSAA 验证，再核对深度、布局转换、同步以及 HDR 和 MSAA。
-4. **Windows。** 按分支自己的构建流程生成宿主。需要游戏 DLL 的分支，用同一 checkout 和本地游戏文件生成匹配的游戏 DLL。把 `iai_scene/` 放在实际运行目录，把完整 `romfs/` 安装到 `mods/rise_iai/`。给测试宿主设置 `MHGU_IAI_SCENE=1`、`MHGU_IAI_EXTENDED=1` 和独立的 `SaveLocation`。[Relink Windows 构建文档](https://github.com/a3905579045-alt/MHGU-Relink/blob/main/docs/pc.md#windows-pc)
-5. **Android。** 用目标分支的 ARM64 工具链构建宿主与 APK。游戏库由玩家按对应分支的构建流程从自己的游戏文件生成。用独立应用 ID 和测试文件目录，先设置上述两个开关，再初始化宿主。从已有全特效 APK 可取 `assets/mods/iai_f40/romfs/` 和 `assets/iai_scene/`。后者放在所选 **Files folder** 下；若资源打进 APK，启动时要释放到该目录，或让宿主通过 AssetManager 读取。[Relink Android 构建文档](https://github.com/a3905579045-alt/MHGU-Relink/blob/main/docs/DEVELOPMENT.md#android)
-6. **验收。** 检查实际加载的 NRO、桥接回调与着色器。先测平地输入和刀鞘位置，再用实际命中检查大居合、神威、樱花双刀和圆月的遮挡与折射。Relink 和其他分支需要自行构建与实测。
+| 普通版缺少什么 | 从哪里生成或取得 |
+| --- | --- |
+| 全特效 NRO 与配对的 `rise_ls_fx.arc` | [V1.0 构建组件](https://github.com/Akumi-xu/MHRS-Style-Long-Sword-for-MHGU-Recomp/releases/download/v1.0.0-Recomp/MHRS-Style-Long-Sword-v1.0.0-Recomp-FullEffects-BuildInputs.zip)提供这两个 MOD 文件。组装脚本覆盖普通版 NRO、添加原生特效 ARC，沿用普通版的动作与声库。 |
+| `iai_scene/` 的网格、纹理、时间轴与着色器 | [场景生成器](../rise-v1/host/scene-build/build_assets.py)读取本机 Switch《曙光》本体及补丁 PAK。它通过 REasy 读取 EPV、EFX 和 UVS，从 mesh/TEX 生成 `.meshbin`、RGBA 图集及 `.timeline`。仓库的 GLSL 在运行时由 shaderc 编译。 |
+| 定制宿主 | 从 Recomp 0.21.7 源码接入 Forge 场景桥接、相机记录和 Vulkan pass。Windows 生成 EXE，Android 生成 ARM64 APK。两平台均使用玩家自己的 MHGU 1.4.0 数据。 |
+
+### 生成两平台共用场景
+
+在本仓库根目录用 Windows PowerShell 运行。使用 Python 3.13、NumPy、Pillow、zstandard、mmh3 与 MSYS2 UCRT64 GCC。REasy 按固定提交的说明配置解析器和本机模块。将示例路径替换为实际路径。曙光输入目录要直接包含原名 `re_chunk_000.pak` 及对应补丁 PAK。转换在电脑上完成，Android 用户也执行此步骤。
+
+```powershell
+git clone --branch 0.21.7 https://github.com/morerokk/MHGURecomp.git D:/build/recomp-0217
+git clone https://github.com/yun-wulian/REasy.git D:/build/REasy
+git -C D:/build/REasy checkout 8c35b7c39e47b26f27b9ef46e13fdd330c9ddbba
+$env:RECOMP_SOURCE = 'D:/build/recomp-0217'
+$env:REASY_SOURCE = 'D:/build/REasy'
+$env:PYTHONPATH = $env:REASY_SOURCE
+$env:Path = "C:/msys64/ucrt64/bin;$env:Path"
+python rise-v1/host/scene-build/build_assets.py D:/build/generated-scene --dump D:/dumps/Sunbreak/romfs
+```
+
+生成器另写出 `spirit_frames.h` 与 `harvest_perimeter_keys.h`。最终进入 `iai_scene/` 的文件见 [清单](../rise-v1/host/scene-files.txt)。原始 PAK 和生成输出留在本机。随后按平台指南组装。
+
+### 从源码重编全特效插件
+
+有 [普通版 NRO 本地构建输入](../rise-v1/BUILD.md)时，执行 `git apply --directory=rise-v1 rise-v1/host/full-guest.patch`。用 `python rise-v1/host/scene-build/iai_motion_camera_keys.py D:/build/camera --dump D:/dumps/Sunbreak/romfs` 生成 MOT155 相机表。将 `iai_camera_keys.h` 与两个生成的场景头文件复制至 `rise-v1/plugin/c/`，沿用普通版 Forge 构建命令生成 NRO，覆盖组装后的本地 NRO。原生特效 ARC 随配套组件提供 GU 侧特效资源与 ID。
+
+### 其他分支
+
+先用该分支加载普通版。然后移植 Forge 桥接及快照结构，接入 `forge_iai_scene_sample_v18`。创建 Vulkan 场景 framebuffer 时记录颜色附件，在光照后、HUD 前调用 `iai_draw()`，FSR 关闭时仍记录相机。折射会切换 render pass，需按目标分支复核颜色、深度、布局、同步、MSAA 和 HDR。Relink 与其他分支需要各自构建与实测。
 
 ## English
 
-Standard effects run through the existing Recomp host and the GU effects engine. Full effects keep the same gameplay and audio and add custom host rendering for layered slash trails, scene refraction and depth occlusion. The conversion needs a matching full-effects NRO, `romfs/` and `iai_scene/`. Use a matching existing full-effects Windows setup or APK, or build the assets from your local inputs. The standard ZIP does not contain the host scene assets.
+The standard mod supplies the moveset, motion and weapon files, audio, HUD, rumble and GU-native effects. Full effects add host-rendered layered trails, refraction and depth occlusion.
 
-1. **Establish a baseline.** Boot the target branch with your own MHGU 1.4.0 files. Confirm that the standard Forge NRO loads and the moves work on a copy of your save. Then enable only the matching full-effects `romfs/` with its NRO and paired motion, sound and effect ARCs.
-2. **Integrate the host.** The [host source](../rise-v1/host/) includes the Forge bridge, camera snapshot, Vulkan pass and shaders. The [integration script](../rise-v1/host/apply_recomp_0217.py) accepts a local checkout of the pinned upstream Recomp 0.21.7 commit. For Relink or other forks, adapt the hooks to the branch.
-3. **Port the three hooks.** Register `iai_bridge.inc` in `runtime/forge.c`. Keep `forge_iai_scene_sample_v18` and the `iai_snapshot.h` layout in sync. Record the scene color attachment and framebuffer when creating the Vulkan scene framebuffer, then call `iai_draw()` after scene lighting and before bloom and the HUD. Capture the camera when `MHGU_IAI_SCENE` is enabled, including with FSR disabled. Refraction ends and resumes the render pass. Start with SDR and MSAA off, then validate depth, layout transitions, synchronization, HDR and MSAA.
-4. **Windows.** Build the target host using that branch's instructions. If the branch needs a game DLL, build the matching DLL from the same checkout and your local game data. Put `iai_scene/` in the runtime folder and install the full `romfs/` under `mods/rise_iai/`. Set `MHGU_IAI_SCENE=1`, `MHGU_IAI_EXTENDED=1` and a separate `SaveLocation` for testing. [Relink Windows build guide](https://github.com/a3905579045-alt/MHGU-Relink/blob/main/docs/pc.md#windows-pc)
-5. **Android.** Build the ARM64 host and APK with the target branch's toolchain. Generate any branch-specific game library locally from your game files. Use a separate app ID and test files folder. Set both host flags before initialization. Existing APKs carry the full mod at `assets/mods/iai_f40/romfs/` and scene files at `assets/iai_scene/`. Place the scene folder under the selected **Files folder**. If you bundle it into the APK, extract it on startup or adapt the host to read it through AssetManager. [Relink Android build guide](https://github.com/a3905579045-alt/MHGU-Relink/blob/main/docs/DEVELOPMENT.md#android)
-6. **Validate.** Check which NRO loaded, the bridge calls and shader loading. Test ground inputs and weapon alignment first. Verify occlusion and refraction on real Iai Spirit Slash, Sacred Sheathe, Sakura Slash and Harvest Moon sequences. Relink and other forks require their own builds and playtests.
+| Missing from the standard ZIP | How to obtain it |
+| --- | --- |
+| Full-effects NRO and paired `rise_ls_fx.arc` | The [V1.0 build inputs](https://github.com/Akumi-xu/MHRS-Style-Long-Sword-for-MHGU-Recomp/releases/download/v1.0.0-Recomp/MHRS-Style-Long-Sword-v1.0.0-Recomp-FullEffects-BuildInputs.zip) supply these two mod files. Assembly replaces the standard NRO and adds the ARC, retaining the standard moves and audio. |
+| `iai_scene/` meshes, textures, timelines and shaders | The [scene generator](../rise-v1/host/scene-build/build_assets.py) uses REasy to read EPV, EFX and UVS from your Switch Sunbreak base and patch PAKs. It converts mesh/TEX to `.meshbin`, RGBA atlases and `.timeline` files, and copies the GLSL shaders for runtime shaderc compilation. |
+| Custom host | Patch Recomp 0.21.7 with the Forge scene bridge, camera capture and Vulkan pass. Build a Windows EXE or an ARM64 APK. Both use your own MHGU 1.4.0 data. |
+
+### Generate the shared scene
+
+Run the PowerShell commands above from this repository on a Windows build computer for either target. Use Python 3.13, NumPy, Pillow, zstandard, mmh3 and MSYS2 UCRT64 GCC. Prepare the parser and native modules according to the pinned REasy checkout. Point `--dump` to the folder directly containing `re_chunk_000.pak` and its matching patch PAKs under their original names. Keep the input PAKs and generated files local. The generator also emits `spirit_frames.h` and `harvest_perimeter_keys.h`. See the [runtime asset list](../rise-v1/host/scene-files.txt), then continue to the platform guide.
+
+### Rebuild the full-effects plugin from source
+
+With the [standard plugin's local build inputs](../rise-v1/BUILD.md), run `git apply --directory=rise-v1 rise-v1/host/full-guest.patch`. Generate the MOT155 header with `python rise-v1/host/scene-build/iai_motion_camera_keys.py D:/build/camera --dump D:/dumps/Sunbreak/romfs`. Copy `iai_camera_keys.h` and the two scene headers into `rise-v1/plugin/c/`. Use the standard Forge build command, then replace the NRO in the assembled test directory. Use the paired native effects ARC for the GU-side effects and resource IDs.
+
+### Other branches
+
+Verify the standard mod first. Port the Forge bridge and snapshot layout for `forge_iai_scene_sample_v18`. Capture the scene color attachment at framebuffer creation, call `iai_draw()` after lighting and before HUD, and keep camera capture active with FSR off. Refraction switches render passes. Check color, depth, image layouts, synchronization, MSAA and HDR on the target branch. Relink and other forks require branch-specific builds and playtests.
