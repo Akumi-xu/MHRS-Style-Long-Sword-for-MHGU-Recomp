@@ -2,7 +2,7 @@
 
 **V1.0 · v1.0.0-Recomp** · MHGU 1.4.0 · Recomp 0.21.7 · Forge 2.0.0
 
-[Windows 普通版 / Standard](https://github.com/Akumi-xu/MHRS-Style-Long-Sword-for-MHGU-Recomp/releases/download/v1.0.0-Recomp/MHRS-Style-Long-Sword-v1.0.0-Recomp-Windows-Standard.zip) · [Android 普通版 / Standard](https://github.com/Akumi-xu/MHRS-Style-Long-Sword-for-MHGU-Recomp/releases/download/v1.0.0-Recomp/MHRS-Style-Long-Sword-v1.0.0-Recomp-Android-Standard.zip) · [发布页 / Release](https://github.com/Akumi-xu/MHRS-Style-Long-Sword-for-MHGU-Recomp/releases/tag/v1.0.0-Recomp)
+[Windows / Android 通用普通版 · Universal Standard ZIP](https://github.com/Akumi-xu/MHRS-Style-Long-Sword-for-MHGU-Recomp/releases/download/v1.0.0-Recomp/MHRS-Style-Long-Sword-v1.0.0-Recomp-Universal-Standard.zip) · [演示 / Gameplay](https://www.bilibili.com/video/BV11zCBzGEN6/) · [发布页 / Release](https://github.com/Akumi-xu/MHRS-Style-Long-Sword-for-MHGU-Recomp/releases/tag/v1.0.0-Recomp)
 
 ## 中文
 

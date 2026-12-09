@@ -2,12 +2,12 @@
 
 ## 中文
 
-准备 V1.0 Windows 普通版 ZIP、配对的全特效构建组件、自己的 MHGU 1.4.0 数据和 [本地生成的场景](full-effects.md#生成两平台共用场景)。普通版给出完整招式与声音。构建组件提供全特效 NRO 和原生特效 ARC。生成器补齐 `iai_scene/`，下面的步骤会生成宿主 EXE 和配套 DLL。
+准备 V1.0 通用普通版 ZIP、配对的全特效构建组件、自己的 MHGU 1.4.0 数据和 [本地生成的场景](full-effects.md#生成两平台共用场景)。普通版给出完整招式与声音。构建组件提供全特效 NRO 和原生特效 ARC。生成器补齐 `iai_scene/`，下面的步骤会生成宿主 EXE 和配套 DLL。
 
 1. 在本仓库根目录的 PowerShell 中运行以下命令。两个 ZIP 均从同一 V1.0 Release 下载，替换示例路径。输出目录须是新的。
 
    ```powershell
-   python rise-v1/host/prepare_full_effects.py D:/download/MHRS-Style-Long-Sword-v1.0.0-Recomp-Windows-Standard.zip D:/download/MHRS-Style-Long-Sword-v1.0.0-Recomp-FullEffects-BuildInputs.zip D:/build/generated-scene D:/build/prepared-win
+   python rise-v1/host/prepare_full_effects.py D:/download/MHRS-Style-Long-Sword-v1.0.0-Recomp-Universal-Standard.zip D:/download/MHRS-Style-Long-Sword-v1.0.0-Recomp-FullEffects-BuildInputs.zip D:/build/generated-scene D:/build/prepared-win
    python rise-v1/host/apply_recomp_0217.py D:/build/recomp-0217
    ```
 
@@ -33,7 +33,7 @@
 
 ## English
 
-Start with the V1.0 Windows standard ZIP, its matching build inputs, your own MHGU 1.4.0 data, and the [locally generated scene](full-effects.md#generate-the-shared-scene). The standard ZIP provides the moveset and audio. The build inputs supply the full-effects NRO and native effects ARC. The scene generator creates `iai_scene/`. The Windows build below produces the host EXE and matching DLL.
+Start with the V1.0 universal standard ZIP, its matching build inputs, your own MHGU 1.4.0 data, and the [locally generated scene](full-effects.md#generate-the-shared-scene). The standard ZIP provides the moveset and audio. The build inputs supply the full-effects NRO and native effects ARC. The scene generator creates `iai_scene/`. The Windows build below produces the host EXE and matching DLL.
 
 1. From this repository, run the first PowerShell block above with your downloaded V1.0 ZIP paths and a new output folder.
 2. Prepare the upstream dependencies for MSYS2 UCRT64, then run the two `make` targets shown above with your own merged MHGU 1.4.0 `exefs/` and `romfs/`. The output is in `build/`. [Recomp 0.21.7 Windows build documentation](https://github.com/morerokk/MHGURecomp/blob/0.21.7/README.md#building-from-source)

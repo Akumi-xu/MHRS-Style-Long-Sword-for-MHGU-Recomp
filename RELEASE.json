@@ -6,15 +6,14 @@
   "build": "motion revision 9, Small Iai steering and 23 audio request removals",
   "edition": "standard effects",
   "assets": {
-    "Windows": {
-      "name": "MHRS-Style-Long-Sword-v1.0.0-Recomp-Windows-Standard.zip",
-      "bytes": 28499353,
-      "sha256": "275ab7cf9993b9a714f64d773a8ec7ca2a09bf1b98717613eb585cac822c4d22"
-    },
-    "Android": {
-      "name": "MHRS-Style-Long-Sword-v1.0.0-Recomp-Android-Standard.zip",
-      "bytes": 28499449,
-      "sha256": "d576ba4375f82ec7bac186d4119265646309206b0a4fdafe0ba87711e887132b"
+    "Universal": {
+      "platforms": [
+        "Windows",
+        "Android"
+      ],
+      "name": "MHRS-Style-Long-Sword-v1.0.0-Recomp-Universal-Standard.zip",
+      "bytes": 28430950,
+      "sha256": "a437d04fc471e39bc507f18ae3479ef1c6840df3661b72439e139799f67104ff"
     }
   },
   "full_effects_build_inputs": {
