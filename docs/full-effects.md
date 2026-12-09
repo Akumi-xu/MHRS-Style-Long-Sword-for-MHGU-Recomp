@@ -1,0 +1,23 @@
+# 全特效分支转换 / Porting full effects to another Recomp branch
+
+## 中文
+
+普通版装入现有 Recomp，从 GU 引擎播放内置特效。全特效版沿用相同的玩法与音效，并由定制宿主增加多层刀光、场景折射与深度遮挡。转换需要成套的全特效 NRO、`romfs/` 和 `iai_scene/`。可以从同版已有的 Windows 全特效配置或 Android 全特效 APK 解出，也可从自己的本地素材构建。普通版 ZIP 本身没有这套场景资源。
+
+1. **建立基线。** 用目标分支和自己的 MHGU 1.4.0 游戏文件启动，先确认普通版的 Forge NRO 能加载、太刀能出招。测试使用副本存档。换上全特效版时，单独加载它的 `romfs/`，其中 NRO、动作、音效和特效 ARC 成套保留。
+2. **接入宿主。** [宿主源码](../rise-v1/host/)包含 Forge 桥接、相机快照、Vulkan 绘制和着色器。上游 Recomp 0.21.7 可使用 [接入脚本](../rise-v1/host/apply_recomp_0217.py)，传入固定版本的本地源码目录。Relink 和其他分支需按实际接口移植，不能直接套用脚本。
+3. **移植三个接点。** 在 `runtime/forge.c` 把 `iai_bridge.inc` 接入 HLE 注册区，保证 `forge_iai_scene_sample_v18` 与 `iai_snapshot.h` 布局匹配。在 Vulkan 主场景创建 framebuffer 时记录场景颜色和 framebuffer，在光照后、泛光及 HUD 前调用 `iai_draw()`。在相机路径允许 `MHGU_IAI_SCENE` 开启时记录相机，即使 FSR 关闭。折射需要结束和恢复 render pass，换分支时先用 SDR、关闭 MSAA 验证，再核对深度、布局转换、同步以及 HDR 和 MSAA。
+4. **Windows。** 按分支自己的构建流程生成宿主。需要游戏 DLL 的分支，用同一 checkout 和本地游戏文件生成匹配的游戏 DLL。把 `iai_scene/` 放在实际运行目录，把完整 `romfs/` 安装到 `mods/rise_iai/`。给测试宿主设置 `MHGU_IAI_SCENE=1`、`MHGU_IAI_EXTENDED=1` 和独立的 `SaveLocation`。[Relink Windows 构建文档](https://github.com/a3905579045-alt/MHGU-Relink/blob/main/docs/pc.md#windows-pc)
+5. **Android。** 用目标分支的 ARM64 工具链构建宿主与 APK。游戏库由玩家按对应分支的构建流程从自己的游戏文件生成。用独立应用 ID 和测试文件目录，先设置上述两个开关，再初始化宿主。从已有全特效 APK 可取 `assets/mods/iai_f40/romfs/` 和 `assets/iai_scene/`。后者放在所选 **Files folder** 下；若资源打进 APK，启动时要释放到该目录，或让宿主通过 AssetManager 读取。[Relink Android 构建文档](https://github.com/a3905579045-alt/MHGU-Relink/blob/main/docs/DEVELOPMENT.md#android)
+6. **验收。** 检查实际加载的 NRO、桥接回调与着色器。先测平地输入和刀鞘位置，再用实际命中检查大居合、神威、樱花双刀和圆月的遮挡与折射。Relink 和其他分支需要自行构建与实测。
+
+## English
+
+Standard effects run through the existing Recomp host and the GU effects engine. Full effects keep the same gameplay and audio and add custom host rendering for layered slash trails, scene refraction and depth occlusion. The conversion needs a matching full-effects NRO, `romfs/` and `iai_scene/`. Use a matching existing full-effects Windows setup or APK, or build the assets from your local inputs. The standard ZIP does not contain the host scene assets.
+
+1. **Establish a baseline.** Boot the target branch with your own MHGU 1.4.0 files. Confirm that the standard Forge NRO loads and the moves work on a copy of your save. Then enable only the matching full-effects `romfs/` with its NRO and paired motion, sound and effect ARCs.
+2. **Integrate the host.** The [host source](../rise-v1/host/) includes the Forge bridge, camera snapshot, Vulkan pass and shaders. The [integration script](../rise-v1/host/apply_recomp_0217.py) accepts a local checkout of the pinned upstream Recomp 0.21.7 commit. For Relink or other forks, adapt the hooks to the branch.
+3. **Port the three hooks.** Register `iai_bridge.inc` in `runtime/forge.c`. Keep `forge_iai_scene_sample_v18` and the `iai_snapshot.h` layout in sync. Record the scene color attachment and framebuffer when creating the Vulkan scene framebuffer, then call `iai_draw()` after scene lighting and before bloom and the HUD. Capture the camera when `MHGU_IAI_SCENE` is enabled, including with FSR disabled. Refraction ends and resumes the render pass. Start with SDR and MSAA off, then validate depth, layout transitions, synchronization, HDR and MSAA.
+4. **Windows.** Build the target host using that branch's instructions. If the branch needs a game DLL, build the matching DLL from the same checkout and your local game data. Put `iai_scene/` in the runtime folder and install the full `romfs/` under `mods/rise_iai/`. Set `MHGU_IAI_SCENE=1`, `MHGU_IAI_EXTENDED=1` and a separate `SaveLocation` for testing. [Relink Windows build guide](https://github.com/a3905579045-alt/MHGU-Relink/blob/main/docs/pc.md#windows-pc)
+5. **Android.** Build the ARM64 host and APK with the target branch's toolchain. Generate any branch-specific game library locally from your game files. Use a separate app ID and test files folder. Set both host flags before initialization. Existing APKs carry the full mod at `assets/mods/iai_f40/romfs/` and scene files at `assets/iai_scene/`. Place the scene folder under the selected **Files folder**. If you bundle it into the APK, extract it on startup or adapt the host to read it through AssetManager. [Relink Android build guide](https://github.com/a3905579045-alt/MHGU-Relink/blob/main/docs/DEVELOPMENT.md#android)
+6. **Validate.** Check which NRO loaded, the bridge calls and shader loading. Test ground inputs and weapon alignment first. Verify occlusion and refraction on real Iai Spirit Slash, Sacred Sheathe, Sakura Slash and Harvest Moon sequences. Relink and other forks require their own builds and playtests.
