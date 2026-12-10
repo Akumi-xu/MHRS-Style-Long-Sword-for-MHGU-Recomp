@@ -1,3 +1,4 @@
+#include "rise_ls_locale.h"
 enum RadialConfirm { RADIAL_RELEASE, RADIAL_CLICK };
 enum {
     RADIAL_SAVE_MAGIC = 0x364c5752, RADIAL_SAVE_MODES = 0x354c5752,
@@ -8,7 +9,7 @@ enum {
 
 enum { RADIAL_USE_DRAWN = 1, RADIAL_CRAFT_ONLY = 2 };
 struct RadialItem { uint16_t id; const char *name; unsigned flags; };
-static const struct RadialItem radial_catalog[] = {
+static const struct RadialItem radial_catalog_zh[] = {
     {.name="空槽"},
     {.id=9,.name="回复药"}, {.id=10,.name="回复药G"}, {.id=28,.name="秘药"}, {.id=29,.name="古老秘药"},
     {.id=13,.name="解毒药"}, {.id=27,.name="汉方药"}, {.id=1717,.name="应急药G"}, {.id=1716,.name="应急药"},
@@ -38,6 +39,37 @@ static const struct RadialItem radial_catalog[] = {
     {292,"蓝蘑菇",false}, {293,"硝化伞菇",false}, {294,"麻痹菇",false},
     {295,"毒菇",false}, {297,"心跳加速菇",false}, {298,"曼陀罗",false},
 };
+static const struct RadialItem radial_catalog_en[] = {
+    {.name="Empty"},
+    {.id=9,.name="Potion"}, {.id=10,.name="Mega Potion"}, {.id=28,.name="Max Potion"}, {.id=29,.name="Ancient Potion"},
+    {.id=13,.name="Antidote"}, {.id=27,.name="Herbal Medicine"}, {.id=1717,.name="First-aid Med+"}, {.id=1716,.name="First-aid Med"},
+    {.id=17,.name="Demondrug"}, {.id=18,.name="Mega Demondrug"}, {.id=19,.name="Might Pill"}, {.id=14,.name="Immunizer"},
+    {.id=20,.name="Armorskin"}, {.id=21,.name="Mega Armorskin"}, {.id=22,.name="Adamant Pill"}, {.id=16,.name="Mega Dash Juice"},
+    {.id=31,.name="Lifepowder"}, {.id=32,.name="Dust of Life"}, {.id=1725,.name="EZ Lifepowder"}, {.id=1726,.name="EZ Dust of Life"},
+    {.id=11,.name="Nutrients"}, {.id=12,.name="Mega Nutrients"}, {.id=15,.name="Dash Juice"}, {.id=1724,.name="EZ Max Potion"},
+    /* ItemUserData action 25 and its GU supply equivalent. */
+    {56,"Whetstone",RADIAL_USE_DRAWN}, {1720,"Mini Whetstone",RADIAL_USE_DRAWN},
+    /* Placed traps and bombs, including the quest supply forms. */
+    {83,"Pitfall Trap",false}, {84,"Shock Trap",false},
+    {1727,"EZ Pitfall Trap",false}, {1721,"EZ Shock Trap",false},
+    {88,"Barrel Bomb S",false}, {89,"Barrel Bomb L",false},
+    {90,"Barrel Bomb L+",false}, {1728,"EZ Barrel Bomb L",false},
+    {71,"Flash Bomb",false}, {72,"Sonic Bomb",false}, {73,"Tranq Bomb",false},
+    {1722,"EZ Flash Bomb",false}, {1723,"EZ Sonic Bomb",false},
+    {74,"Deodorant",false}, {76,"Poison Smoke Bomb",false}, {78,"Dung Bomb",false},
+    {77,"Farcaster",false}, {1735,"EZ Farcaster",false},
+    {65,"Poison Knife",false}, {66,"Sleep Knife",false}, {67,"Paralysis Knife",false},
+    {25,"Cleanser",false}, {30,"Energy Drink",false},
+    {49,"Rare Steak",false}, {50,"Well-done Steak",false}, {51,"Burnt Meat",false}, {1718,"Ration",false},
+    {45,"Raw Meat",false}, {46,"Poisoned Meat",false}, {47,"Tinged Meat",false}, {48,"Drugged Meat",false},
+    /* Common field items, matched by both games' item names and native use actions. */
+    {305,"Nulberry",false}, {303,"Might Seed",false}, {304,"Adamant Seed",false},
+    {361,"Gourmet Fish",false}, {363,"Sushifish",false}, {362,"Whetfish",RADIAL_USE_DRAWN}, {44,"BBQ Spit",false},
+    {34,"Catalyst",RADIAL_CRAFT_ONLY}, {35,"Gunpowder",RADIAL_CRAFT_ONLY}, {82,"Net",RADIAL_CRAFT_ONLY},
+    {292,"Blue Mushroom",false}, {293,"Nitroshroom",false}, {294,"Parashroom",false},
+    {295,"Toadstool",false}, {297,"Exciteshroom",false}, {298,"Dragon Toadstool",false},
+};
+#define radial_catalog (*(ml_ls_use_english() ? &radial_catalog_en : &radial_catalog_zh))
 
 #include "radial_recipes.inc"
 

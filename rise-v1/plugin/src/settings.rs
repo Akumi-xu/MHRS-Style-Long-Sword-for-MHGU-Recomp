@@ -9,19 +9,19 @@ use native_settings::{Setting, BOOL, CAPTION, COUNT, DESCRIBE, READ, WRITE};
 
 const FILE: &str = "gu_world_style_settings.ini";
 // Order is shared with the native equipment-box page.
-const KEYS: [&str; 13] = [
+const KEYS: [&str; 15] = [
     "red_dividing_slash", "blue_dividing_slash",
     "red_double_draw", "blue_double_draw",
     "red_sacred_sheathe", "blue_sacred_sheathe",
     "red_silk_x", "blue_silk_x", "red_silk_a", "blue_silk_a",
     "sacred_quick_sheathe_level", "special_quick_sheathe_level",
-    "split_dash_weapon",
+    "split_dash_weapon", "sacred_evade_extender", "wirebug_whisperer",
 ];
 const SACRED_LEVEL: usize = 10;
 const SHEATHE_DEFAULT: u32 = (3 << 17) | (3 << 19);
 const LEGACY_MASK: u32 = SHEATHE_DEFAULT | (1 << 0) | (1 << 1) | (1 << 4) | (1 << 8) | (1 << 11) | (1 << 14);
 const DEFAULT: u32 = SHEATHE_DEFAULT | (1 << 0) | (1 << 2) | (1 << 4) | (1 << 8) | (2 << 9) | (1 << 11) | (1 << 14);
-const SHIFTS: [u32; KEYS.len()] = [1, 2, 3, 4, 7, 8, 9, 11, 13, 14, 17, 19, 21];
+const SHIFTS: [u32; KEYS.len()] = [1, 2, 3, 4, 7, 8, 9, 11, 13, 14, 17, 19, 21, 22, 24];
 fn value_mask(index: usize) -> u32 {
     if ITEMS[index].max > 1 { 3 } else { 1 }
 }
@@ -47,7 +47,28 @@ static ITEMS: [Setting; KEYS.len()] = [
     Setting::new(c"神威居合纳刀术", c"朱苍两书共用，影响神威居合的纳刀与蓄力起手。", 0, 3, 1, 0),
     Setting::new(c"特殊纳刀纳刀术", c"朱苍两书共用，影响特殊纳刀的入鞘动作。", 0, 3, 1, 0),
     Setting::new(c"分开冲刺与气刃键", c"关闭为原生模式。开启为分离模式，R 收刀及冲刺，ZR 执行气刃动作。", 0, 1, 1, BOOL),
+    Setting::new(c"神威蓄力回避距离", c"只影响神威居合蓄力期间的四向垫步。", 0, 3, 1, 0),
+    Setting::new(c"翔虫使", c"Lv2 加快受身冷却，Lv3 另加快地面恢复。当前翔虫均为常驻。", 0, 3, 1, 0),
 ];
+static ITEMS_EN: [Setting; KEYS.len()] = [
+    Setting::new(c"Red Scroll - Spirit Reckoning Combo", c"", 0, 1, 1, BOOL),
+    Setting::new(c"Blue Scroll - Spirit Reckoning Combo", c"", 0, 1, 1, BOOL),
+    Setting::new(c"Red Scroll - Drawn Double Slash", c"", 0, 1, 1, BOOL),
+    Setting::new(c"Blue Scroll - Drawn Double Slash", c"", 0, 1, 1, BOOL),
+    Setting::new(c"Red Scroll - Sacred Sheathe", c"", 0, 1, 1, BOOL),
+    Setting::new(c"Blue Scroll - Sacred Sheathe", c"", 0, 1, 1, BOOL),
+    Setting::new(c"Red Scroll - ZL+X: Tempered / Sakura / Kick", c"", 0, 2, 1, 0),
+    Setting::new(c"Blue Scroll - ZL+X: Tempered / Sakura / Kick", c"", 0, 2, 1, 0),
+    Setting::new(c"Red Scroll - ZL+A: Harvest Moon (off: Serene Pose)", c"", 0, 1, 1, BOOL),
+    Setting::new(c"Blue Scroll - ZL+A: Harvest Moon (off: Serene Pose)", c"", 0, 1, 1, BOOL),
+    Setting::new(c"Sacred Sheathe: Quick Sheathe", c"Adjusts Sacred Sheathe entry and charge startup on both scrolls.", 0, 3, 1, 0),
+    Setting::new(c"Special Sheathe: Quick Sheathe", c"Adjusts Special Sheathe entry on both scrolls.", 0, 3, 1, 0),
+    Setting::new(c"Separate Dash and Spirit", c"Off uses native controls. On assigns dash and sheathe to R and Spirit attacks to ZR.", 0, 1, 1, BOOL),
+    Setting::new(c"Sacred Sheathe Evade", c"Sets step distance while charging Sacred Sheathe.", 0, 3, 1, 0),
+    Setting::new(c"Wirebug Whisperer", c"Lv2 speeds up Wirefall recovery. Lv3 also speeds up ground recovery. Wirebugs are permanent.", 0, 3, 1, 0),
+];
+
+unsafe extern "C" { fn ml_ls_use_english() -> u32; }
 
 fn parse_values(text: &str) -> u32 {
     let mut values = DEFAULT;
@@ -114,8 +135,8 @@ pub extern "C" fn gu_native_mod_settings_v1(command: u32, index: u32, value: i32
     let i = index as usize;
     match command {
         COUNT => ITEMS.len() as u32,
-        CAPTION => c"崛起风格太刀".as_ptr() as u32,
-        DESCRIBE if i < ITEMS.len() => &ITEMS[i] as *const Setting as u32,
+        CAPTION => if unsafe { ml_ls_use_english() } != 0 { c"Rise Style Long Sword".as_ptr() as u32 } else { c"崛起风格太刀".as_ptr() as u32 },
+        DESCRIBE if i < ITEMS.len() => { let items = if unsafe { ml_ls_use_english() } != 0 { &ITEMS_EN } else { &ITEMS }; &items[i] as *const Setting as u32 },
         READ if i < ITEMS.len() => value_at(VALUES.load(Ordering::Relaxed), i),
         WRITE if i < ITEMS.len() && (0..=ITEMS[i].max).contains(&value) => u32::from(set_value(i, value as u32)),
         _ => 0,

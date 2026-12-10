@@ -512,7 +512,7 @@ static void rise_sacred_step_dust(void *a)
 }
 #endif
 #include "world_audio.inc"
-#if ML_WORLD_PRESENTATION && !ML_WORLD_STYLE_ENHANCED
+#if ML_WORLD_PRESENTATION
 #include "world_simple_fx.inc"
 #else
 #include "world_effects.inc"
@@ -817,6 +817,13 @@ static void world_dividing_hit_tick(void *a)
     world_hit_tick(a,&(WEvent){.hit=W_DIVIDING_HIT});
 }
 #endif
+#if ML_WORLD_STYLE_ENHANCED
+unsigned ml_iai_pose_heading(unsigned heading,unsigned frame)
+{
+    unsigned last=sizeof(rise_iai_yaw)/sizeof(*rise_iai_yaw)-1;
+    return (heading+rise_iai_yaw[frame<last?frame:last])&65535u;
+}
+#endif
 static void world_commit(void *a,WDecision d)
 {
     unsigned owned_abort=d.kind==W_ABORT && world_bound && world_bound_actor==(u32)(uptr)a &&
@@ -903,7 +910,7 @@ static void world_commit(void *a,WDecision d)
      * A side roll can cross a half-turn during this transition. */
     if(d.kind==W_ROLL&&d.slot>=RISE_ROLL_FRONT_SLOT&&d.slot<=RISE_ROLL_BACK_SLOT){
         const unsigned harvest=from==0x500+w_clip(W_HARVEST)->slot;
-        if(harvest||from_serene_strike||followup_thrust||
+        if(harvest||rise_iai_spirit_motion(from)||from_serene_strike||followup_thrust||
            rise_kick_landing_motion(from)||from==LS_NATIVE_AIR_SPIRIT_LAND_MOTION)
             rise_capture_mount(a,0x500+d.slot,1,0,harvest?10.f:d.blend);
     }
@@ -912,10 +919,9 @@ static void world_commit(void *a,WDecision d)
     /* MOT155 ends facing backwards. Transfer its evaluated turn to GU once
      * at a passive exit while the outgoing body still owns that rotation. */
     if(d.kind==W_IDLE&&u16(a,STATE)==16&&
-       u16(a,ACTION)==w_action(W_BIG)&&from>=0x5ef&&from<=0x5f2){
+       u16(a,ACTION)==w_action(W_BIG)&&rise_iai_spirit_motion(from)){
         unsigned frame=(unsigned)real(a,FRAME);
-        unsigned last=sizeof(rise_iai_yaw)/sizeof(*rise_iai_yaw)-1;
-        unsigned facing=(u16(a,HEADING)+rise_iai_yaw[frame<last?frame:last])&65535u;
+        unsigned facing=ml_iai_pose_heading(u16(a,HEADING),frame);
         world_iai_idle_heading=facing;
         log_event("rise_iai_exit_facing",(u32)(uptr)a,from,frame,facing);
     }
@@ -2071,7 +2077,8 @@ static unsigned world_update(void *a,const MLObservation *b)
             if(world.source==W_KICK_DROP||(world.source==W_KICK_LAND&&frame<20&&world.follow_ready))hit=W_KICK_DROP_THIRD;
             if((world.source==W_KICK_HELM_RISE&&frame>=76)||world.source==W_KICK_HELM_CUT||
                (world_kick_helm_carries_contact(world.source)&&world_kick_helm_owns_contact(a)&&
-                (world.source!=W_KICK_HELM_LAND||frame<20)))hit=W_KICK_HELM_CONTACT;
+                (world.source!=W_KICK_HELM_LAND||frame<20))||
+               (world.source==W_KICK_HELM_LAND&&frame<20&&!world.hit_success))hit=W_KICK_HELM_CONTACT;
             world_hit_tick(a,&(WEvent){.hit=hit});
         }
 #endif

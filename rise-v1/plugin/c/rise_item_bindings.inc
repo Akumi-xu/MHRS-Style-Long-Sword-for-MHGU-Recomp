@@ -52,7 +52,7 @@ static bool wall_crest_active(Word);
 static bool wall_loop_active(Word);
 static Word evaluate_wall_crest_pose(Call,Word,Word,Word,Word);
 extern unsigned ml_ls_common_bug(Word);
-extern void ml_ls_common_spend(Word, unsigned);
+extern void ml_ls_common_spend(Word, unsigned, unsigned);
 extern unsigned ml_ls_common_swap(Word);
 extern unsigned ml_ls_common_after_swap(Word);
 extern unsigned ml_ls_common_jump(Word,unsigned);

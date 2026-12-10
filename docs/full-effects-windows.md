@@ -1,5 +1,9 @@
 # Windows · 从普通版自建全特效 / Build full effects from the standard ZIP
 
+请用原 V1.0 通用包搭配本指南的构建组件。Windows 双语普通包里的插件和圆月声库属于新版。
+
+Use the original V1.0 universal ZIP with the build inputs in this guide. The bilingual Windows standard ZIP uses the updated plugin and Harvest Moon banks.
+
 ## 中文
 
 准备 V1.0 通用普通版 ZIP、配对的全特效构建组件、自己的 MHGU 1.4.0 数据和 [本地生成的场景](full-effects.md#生成两平台共用场景)。普通版给出完整招式与声音。构建组件提供全特效 NRO 和原生特效 ARC。生成器补齐 `iai_scene/`，下面的步骤会生成宿主 EXE 和配套 DLL。

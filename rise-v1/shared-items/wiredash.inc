@@ -431,7 +431,7 @@ static bool start_wiredash(Word actor, unsigned kind)
     if (air && kind == DASH_AIM) hopper_impulse(actor, 10.f + .24f * step, .8f, -.48f);
     else if (air) hopper_impulse(actor, 18.f + .4f * step, 8.f, -.8f);
 #ifdef RISE_LS_ITEMS
-    ml_ls_common_spend(actor, kind == DASH_AIM ? 480 : 350);
+    ml_ls_common_spend(actor, kind == DASH_AIM ? 480 : 350, 0);
 #else
     book_session.remaining[bug] = book_session.duration[bug] = kind == DASH_AIM ? 480.f : 350.f;
 #endif
@@ -506,6 +506,16 @@ static bool try_wirefall(Word actor)
             if (FIELD(uint8_t, actor, DAMAGE_ACTION_PHASE) != 1 ||
                 FIELD(uint16_t, actor, MAIN_MOTION) != (front_hit ? 0x10e : 0x114)) return false;
         }
+#ifdef RISE_LS_ITEMS
+    } else if (action == 25) {
+        /* Arzuros's running hit selects GU's travelling knockdown. Its
+           launch is still MOT5, followed by the tumble and get-up carriers. */
+        unsigned motion = FIELD(uint16_t, actor, MAIN_MOTION);
+        unsigned phase = FIELD(uint8_t, actor, DAMAGE_ACTION_PHASE);
+        if (physics != 4 || !((phase == 2 && motion == 0x11c) ||
+                             (phase == 3 && motion == 0x11d))) return false;
+        front_hit = true;
+#endif
     } else {
         const struct WireRecoveryMotion *motion = wirefall_recovery_motion(actor);
         if (!motion) return false;
@@ -551,7 +561,7 @@ static bool start_wirefall(Word actor, bool ground, bool front_hit)
     typedef void (__attribute__((pcs("aapcs-vfp"))) *Stamina)(Word, float);
     ((Stamina)(uintptr_t)(base + 0x2a5ce4))(actor, -150.f);
 #ifdef RISE_LS_ITEMS
-    ml_ls_common_spend(actor, 960);
+    ml_ls_common_spend(actor, 960, 1);
 #else
     book_session.remaining[bug] = book_session.duration[bug] = 960.f;
 #endif

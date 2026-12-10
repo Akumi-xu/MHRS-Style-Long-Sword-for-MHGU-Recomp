@@ -213,14 +213,19 @@ static void __attribute__((pcs("aapcs-vfp"))) world_dividing_advance(void *a,flo
     original_advance(a,speed,time);
 }
 
-static void *world_scroll_actor(void)
+static void *world_scroll_quest_actor(void)
 {
     uptr quest=*(uptr *)(main_base+0x1885b58);
     uptr basic=*(uptr *)(main_base+0x188ca48);
     if(!quest||!basic)return 0;
     unsigned index=word((void *)basic,0x30);
     if(index>=4)return 0;
-    void *a=(void *)(uptr)word((void *)quest,0x1c+4*index);
+    return (void *)(uptr)word((void *)quest,0x1c+4*index);
+}
+
+static void *world_scroll_actor(void)
+{
+    void *a=world_scroll_quest_actor();
     return local_guild(a)?a:0;
 }
 
@@ -1022,6 +1027,12 @@ static void rise_capture_natural_mount(void *a,unsigned motion,float start,float
     rise_natural_mount.actor=0;
 }
 
+/* MOT155 has a separate slot for the red-gauge variant. */
+static unsigned rise_iai_spirit_motion(unsigned motion)
+{
+    return (motion>=0x5ef&&motion<=0x5f2)||motion==0x5f5;
+}
+
 static unsigned rise_iai_scabbard_motion(unsigned motion)
 {
     return motion==0x51e||motion==0x5e6||motion==0x5ee||
@@ -1319,7 +1330,7 @@ static unsigned rise_blend_mount(void *a,void *object,unsigned part,unsigned joi
         /* A scabbard already on the back follows the spine through these exits. */
         const unsigned sakura_end=0x500+w_clip(W_SAKURA_END)->slot;
         if(part&&joint==2&&h->joint==2&&
-           ((h->motion>=0x5ef&&h->motion<=0x5f2&&motion==0x520)||
+           ((rise_iai_spirit_motion(h->motion)&&(motion==0x520||motion==0x501))||
             motion==sakura_end||h->motion==sakura_end||link_grip))h->blending=0;
         h->started=frame;
         const unsigned taking_sheath=part&&h->joint==2&&joint==8&&
@@ -2134,11 +2145,11 @@ static uptr __attribute__((pcs("aapcs-vfp"))) layer_hook(void *a,u32 layer,u32 m
 #endif
         /* Start and finish Iai Spirit Slash from the last evaluated hunter
          * pose, including its pelvis basis when the player aimed the draw. */
-        const unsigned from_iai=from>=0x5ef&&from<=0x5f2;
-        const unsigned to_iai=to>=0x5ef&&to<=0x5f2;
+        const unsigned from_iai=rise_iai_spirit_motion(from);
+        const unsigned to_iai=rise_iai_spirit_motion(to);
         const unsigned swap_attack=(from==0x500+w_clip(W_SWAP_SPIRIT_START)->slot||
             from==0x500+w_clip(W_SWAP_UPPER_START)->slot)&&u16(a,STATE)==16;
-        if(from_iai&&to==0x520){
+        if(from_iai&&(to==0x520||to==0x501)){
             const unsigned heading=world_iai_idle_heading<0x10000?world_iai_idle_heading:u16(a,HEADING);
             flags=(flags|0x81u)&~4u;
             blend=ml_ls_iai_idle_pose((u32)(uptr)a,to,start,
@@ -2220,6 +2231,7 @@ static void rise_ledge_tick(void *actor,const MLObservation *o)
     unsigned pre=open?open-5:0;
     if(!ls_drawn_ledge.impulse&&slot!=LS_LEDGE_LOOP&&byte(actor,0x2505)==2){
         unsigned jump=slot==LS_LEDGE_ROLL,heading=o->heading;
+        if(jump&&ls_drawn_ledge.back_roll)heading=(heading+32768u)&65535u;
         float forward=jump?5.f:4.f;
         /* PlayerFsm2AccelSet on MOT74/75, metres to GU units.
          * The native scene sweep still controls contact and position. */

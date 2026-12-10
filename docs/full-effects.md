@@ -1,5 +1,9 @@
 # 从普通版自建全特效 / Build full effects from the standard mod
 
+原 V1.0 通用包与既有全特效构建输入须配套使用。Windows 双语普通版是另一个更新过的构建。
+
+The original universal V1.0 ZIP and existing full-effects build inputs are a matched set. The updated bilingual Windows standard ZIP is a separate build.
+
 [Windows 中文](full-effects-windows.md#中文) · [Android 中文](full-effects-android.md#中文) · [Windows in English](full-effects-windows.md#english) · [Android in English](full-effects-android.md#english)
 
 ## 中文

@@ -2,7 +2,7 @@
 
 **V1.0 · v1.0.0-Recomp** · MHGU 1.4.0 · Recomp 0.21.7 · Forge 2.0.0
 
-[Windows / Android 通用普通版 · Universal Standard ZIP](https://github.com/Akumi-xu/MHRS-Style-Long-Sword-for-MHGU-Recomp/releases/download/v1.0.0-Recomp/MHRS-Style-Long-Sword-v1.0.0-Recomp-Universal-Standard.zip) · [演示 / Gameplay](https://www.bilibili.com/video/BV11zCBzGEN6/) · [发布页 / Release](https://github.com/Akumi-xu/MHRS-Style-Long-Sword-for-MHGU-Recomp/releases/tag/v1.0.0-Recomp)
+[Windows 双语普通版 / Bilingual Windows ZIP](https://github.com/Akumi-xu/MHRS-Style-Long-Sword-for-MHGU-Recomp/releases/download/v1.0.0-Recomp/MHRS-Style-Long-Sword-v1.0.0-Recomp-Windows-Standard-Bilingual.zip) · [Android 普通版 / Android Standard ZIP](https://github.com/Akumi-xu/MHRS-Style-Long-Sword-for-MHGU-Recomp/releases/download/v1.0.0-Recomp/MHRS-Style-Long-Sword-v1.0.0-Recomp-Universal-Standard.zip) · [演示 / Gameplay](https://www.bilibili.com/video/BV11zCBzGEN6/) · [发布页 / Release](https://github.com/Akumi-xu/MHRS-Style-Long-Sword-for-MHGU-Recomp/releases/tag/v1.0.0-Recomp)
 
 ## 中文
 
@@ -18,10 +18,10 @@
 **安装与更新**
 
 1. 退出游戏，备份旧版并将其移出模组目录。一次启用一个太刀招式 MOD。
-2. Windows 将 ZIP 内的 `romfs/` 解压到 `mods/MHGU_Rise_Longsword/`。Android 在现有 Recomp 的「设置 → Android → Import mod (zip)」导入整个 ZIP。
+2. Windows 将双语 ZIP 解压到现有 Recomp 根目录（`mhgurecomp.exe` 所在位置）。Android 在现有 Recomp 的「设置 → Android → Import mod (zip)」导入整个 ZIP。
 3. 重新启动，去道具箱选择崛起风格。卸载前先给太刀换回原生风格，退出后移除 MOD。Android 用 MOD 管理器移除。
 
-Windows 两版已做 60 fps 实测。Retroid Pocket 5 已确认全特效版可启动、读取存档并加载插件。Android 普通版和跨分支转换暂无狩猎实测记录。
+Windows 双语普通版跟随 GU 游戏内文本语言。英文替换技总览采用短标签，在选项和详情中显示全称。Windows 两版已用独立存档在 60 fps 核对菜单及保存。Retroid Pocket 5 已确认全特效版可启动、读取存档并加载插件。Android 普通版和跨分支转换暂无狩猎实测记录。
 
 [Windows 自建全特效](docs/full-effects-windows.md#中文) · [Android 自建全特效](docs/full-effects-android.md#中文) · [源码与构建](rise-v1/BUILD.md)
 
@@ -41,10 +41,10 @@ Both Iai slashes support directional steering at attack entry. Iai Spirit Slash 
 **Install and update**
 
 1. Quit the game, back up the old version and move it out of the mods folder. Enable one Long Sword moveset mod at a time.
-2. On Windows, extract `romfs/` into `mods/MHGU_Rise_Longsword/`. On Android, open **Settings → Android → Import mod (zip)** in your existing Recomp app and import the entire ZIP.
+2. On Windows, extract the bilingual ZIP into your existing Recomp folder, next to `mhgurecomp.exe`. On Android, open **Settings → Android → Import mod (zip)** in your existing Recomp app and import the entire ZIP.
 3. Restart and select Rise Style at the item box. Before uninstalling, switch the Long Sword back to a native style, quit and remove the mod. Use the mod manager on Android.
 
-Both Windows editions were tested at 60 fps. Full-effects startup, save mounting and plugin loading were checked on Retroid Pocket 5. The standard Android ZIP and cross-branch ports have yet to be tested in a hunt.
+On Windows, MOD text follows GU's in-game text language. The English overview uses short labels and retains full names in the picker and description. Both Windows editions were tested at 60 fps with copied saves. Full-effects startup, save mounting and plugin loading were checked on Retroid Pocket 5. The standard Android ZIP and cross-branch ports have yet to be tested in a hunt.
 
 [Build full effects on Windows](docs/full-effects-windows.md#english) · [Build full effects for Android](docs/full-effects-android.md#english) · [Source and build notes](rise-v1/BUILD.md)
 

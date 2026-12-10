@@ -1,3 +1,4 @@
+#include "rise_ls_locale.h"
 #include <stdbool.h>
 #include <stdint.h>
 
@@ -386,7 +387,7 @@ static struct ScrollText measure_scroll_text(void *font, const char *text, float
     if (!*glyph)
         return (struct ScrollText){.width=ImFont_CalcTextSizeA(font,size,4096.f,0.f,text,0,0).x};
     float prefix = ImFont_CalcTextSizeA(font,size,4096.f,0.f,text,glyph,0).x;
-    float advance = ImFont_CalcTextSizeA(font,size,4096.f,0.f,"飞",0,0).x;
+    float advance = ImFont_CalcTextSizeA(font,size,4096.f,0.f,LS_TEXT("飞","M"),0,0).x;
     float tail = ImFont_CalcTextSizeA(font,size,4096.f,0.f,glyph+3,0,0).x;
     return (struct ScrollText){glyph, prefix+advance+tail, prefix, advance};
 }
@@ -448,10 +449,10 @@ static void draw_scroll_guide(void *draw, void *font, TextureRef texture, float 
     bool combined = rise_control_mode() != 1;
     bool swapped = dash_button() == HUNTER_ZR;
     const char *const weapon_commands[] = {
-        "移动中 X", split ? "气刃连段 ZR" :
-            combined ? (swapped ? "气刃连段 ZR" : "气刃连段 R") : "气刃连段 武器键",
-        split ? "攻击后 ZR+B" :
-            combined ? (swapped ? "攻击后 ZR+B" : "攻击后 R+B") : "攻击后 武器键+B",
+        LS_TEXT("移动中 X","Move + X"), split ? LS_TEXT("气刃连段 ZR","Spirit: ZR") :
+            combined ? (swapped ? LS_TEXT("气刃连段 ZR","Spirit: ZR") : LS_TEXT("气刃连段 R","Spirit: R")) : LS_TEXT("气刃连段 武器键","Spirit: Weapon"),
+        split ? LS_TEXT("攻击后 ZR+B","After attack: ZR+B") :
+            combined ? (swapped ? LS_TEXT("攻击后 ZR+B","After attack: ZR+B") : LS_TEXT("攻击后 R+B","After attack: R+B")) : LS_TEXT("攻击后 武器键+B","After attack: Weapon+B"),
     };
 #else
     const char *morph_command = "剑：武器键+X、斧：武器键";
@@ -476,23 +477,35 @@ static void draw_scroll_guide(void *draw, void *font, TextureRef texture, float 
         Word color = alpha | (guide_ready[i] ? 0xffffff : 0xb0b0b0);
         Vec2 chord = {cx + scroll_guide_pos[i][0].x*scale, cy + scroll_guide_pos[i][0].y*scale};
         Vec2 name = {cx + scroll_guide_pos[i][1].x*scale, cy + scroll_guide_pos[i][1].y*scale};
+        float name_size_for_column=name_size, command_size_for_column=command_size;
         bool weapon = scroll_hud_view.guide == GUIDE_WEAPON;
         struct ScrollText command_text = weapon ? measure_scroll_text(font, weapon_commands[i], command_size) :
             (struct ScrollText){.width=(i == 1 ? 82.f : 32.f) * scale};
         struct ScrollText name_text = measure_scroll_text(font, guide_names[i], name_size);
 #ifdef RISE_LS_ITEMS
-        draw_ls_hint_back(draw, chord, command_text.width, weapon ? command_size : 32.f*scale, scale);
-        draw_ls_hint_back(draw, name, name_text.width, name_size, scale);
+        const float available=(scroll_guide_pos[2][1].x-scroll_guide_pos[0][1].x-20.f)*scale;
+        if(available>0.f && name_text.width>available){
+            name_size_for_column*=available/name_text.width;
+            name_text=measure_scroll_text(font,guide_names[i],name_size_for_column);
+        }
+        if(weapon && available>0.f && command_text.width>available){
+            command_size_for_column*=available/command_text.width;
+            command_text=measure_scroll_text(font,weapon_commands[i],command_size_for_column);
+        }
+#endif
+#ifdef RISE_LS_ITEMS
+        draw_ls_hint_back(draw, chord, command_text.width, weapon ? command_size_for_column : 32.f*scale, scale);
+        draw_ls_hint_back(draw, name, name_text.width, name_size_for_column, scale);
 #else
         float pad = 39.f * scale + 8.f;
         draw_scroll_guide_back(draw, texture, chord, command_text.width + pad, command_size + 14.f*scale, back_alpha);
         draw_scroll_guide_back(draw, texture, name, name_text.width + pad, name_size + 14.f*scale, back_alpha);
 #endif
         if (weapon)
-            draw_scroll_text(draw, font, weapon_commands[i], command_text, chord, command_size, color);
+            draw_scroll_text(draw, font, weapon_commands[i], command_text, chord, command_size_for_column, color);
         else
             draw_pad_chord(draw, font, texture, buttons[i], i == 1 ? 2 : 1, chord.x, chord.y, 32.f*scale, color);
-        draw_scroll_text(draw, font, guide_names[i], name_text, name, name_size, color);
+        draw_scroll_text(draw, font, guide_names[i], name_text, name, name_size_for_column, color);
     }
 }
 
@@ -677,7 +690,7 @@ static void update_scroll_hud(Word actor, float step)
 #else
     bool bug = available_bug() < WIREBUG_COUNT;
 #endif
-    guide_names[1] = "迅速切换";
+    guide_names[1] = LS_TEXT("迅速切换","Switch Skill Swap");
     guide_ready[1] = !FIELD(uint8_t, actor, PHYSICS_MODE);
     if (drawn) {
 #ifdef RISE_LS_ITEMS
@@ -694,8 +707,8 @@ static void update_scroll_hud(Word actor, float step)
 #endif
         scroll_hud_view.guide = GUIDE_SILKBIND;
     } else {
-        guide_names[0] = "疾翔（上方）";
-        guide_names[2] = "疾翔（前方）";
+        guide_names[0] = LS_TEXT("疾翔（上方）","Wiredash (Up)");
+        guide_names[2] = LS_TEXT("疾翔（前方）","Wiredash (Forward)");
         guide_ready[0] = guide_ready[2] = bug;
         scroll_hud_view.guide = GUIDE_FIELD;
     }

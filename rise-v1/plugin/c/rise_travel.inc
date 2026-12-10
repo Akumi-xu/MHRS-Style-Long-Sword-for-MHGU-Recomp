@@ -30,7 +30,19 @@ unsigned ml_ls_common_carrier(void *a)
     return 1;
 }
 unsigned ml_ls_common_bug(void *a) { return world_wire_available(a,1); }
-void ml_ls_common_spend(void *a,unsigned frames) { world_wire_spend(a,1,(float)frames); }
+void ml_ls_common_spend(void *a,unsigned frames,unsigned wirefall)
+{
+    world_wire_consume(a,1,(float)frames,wirefall);
+}
+
+float ml_ls_sacred_evade_scale(void *a)
+{
+    if(!world_bound || world_bound_actor!=(uptr)a || world.move!=W_SACRED ||
+       !w_sacred_is_step(world.source) || u16(a,STATE)!=16 ||
+       u16(a,ACTION)!=world_bound_action || u16(a,MOTION)!=0x500+world.slot)return 1.f;
+    static const float rates[]={1.f,1.5f,1.75f,2.f};
+    return rates[gu_native_mod_settings_v1(WORLD_SETTINGS_READ,WORLD_SACRED_EVADE_EXTENDER,0)&3u];
+}
 unsigned ml_ls_common_after_swap(void *a)
 {
     return world.actor==(uptr)a && world.source==W_SWAP_SHEATHED && real(a,FRAME)>=70.f;

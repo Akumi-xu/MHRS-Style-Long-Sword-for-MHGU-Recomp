@@ -1,3 +1,4 @@
+#include "rise_ls_locale.h"
 #include "world_style_menu.h"
 #include "world_style_save.h"
 #if ML_WORLD_STYLE_ENHANCED
@@ -12,6 +13,18 @@ typedef struct { void *target, *detour, *original, *context; void **cell; unsign
 extern Hook forge_hook_create(void *, void *, void **);
 
 static Word main_base, box_controller, preview_label;
+
+extern Word forge_mem_getMainTextAddr(void);
+unsigned ml_ls_use_english(void)
+{
+    /* GU 1.4.0: f_20ab58 copies the saved text locale into sGUI+0x24.
+     * The relocated GOT entry points to the sGUI singleton cell. */
+    Word base = main_base ? main_base : forge_mem_getMainTextAddr();
+    Word cell = base ? *(const Word *)(base + 0x1838eb8u) : 0;
+    Word gui = cell ? *(const Word *)cell : 0;
+    unsigned language = gui ? *(const volatile unsigned *)(gui + 0x24u) : 1;
+    return language != 7 && language != 8;
+}
 static unsigned preview_slot, installed;
 static Call original_open, original_tick, original_description;
 static Call original_large, original_small, original_preview, original_label;
@@ -25,20 +38,32 @@ enum { BOOK_HINTS_SETTING=WORLD_SETTING_COUNT };
 extern unsigned rise_ls_button_hints(void);
 extern unsigned rise_ls_set_button_hints(unsigned visible);
 static const unsigned settings_nodes[]={7,8,9,0xa,0x46,0x47};
-static const char *const book_names[]={"红书替换技","蓝书替换技"};
-static const struct BookRow {
+static const char *const book_names_zh[]={"红书替换技","蓝书替换技"};
+static const char *const book_names_en[]={"Red Scroll","Blue Scroll"};
+#define book_names (*(ml_ls_use_english() ? &book_names_en : &book_names_zh))
+struct BookRow {
     const char *title, *help;
     unsigned first_setting, count;
     const char *choices[4];
-} book_rows[]={
+};
+static const struct BookRow book_rows_zh[]={
     {"拔刀攻击","移动中按 X 拔刀攻击。",2,2,{"踏步斩","拔刀二连斩"}},
     {"气刃连段","气刃斩连段后半段的收招。",0,2,{"气刃大回旋斩连段","气刃无双斩连段"}},
     {"纳刀攻击","攻击后按气刃键＋B 纳刀。",4,2,{"特殊纳刀连段","神威居合"}},
     {"铁虫丝技 ZL+X","持刀时按 ZL+X 发动。",WORLD_RED_SILK_X,3,{"刚气刃斩","樱花铁虫气刃斩","飞翔踢"}},
     {"铁虫丝技 ZL+A","持刀时按 ZL+A 发动。",WORLD_RED_SILK_A,2,{"水月架势","圆月"}},
-    {"太刀共用设置","设置纳刀速度、按键提示和冲刺键。",0,0,{0}},
+    {"太刀共用设置","设置纳刀速度、翔虫使、回避距离及操作。",0,0,{0}},
 };
-static const struct BookRow common_rows[]={
+static const struct BookRow book_rows_en[]={
+    {"Draw Attack","Press X while moving to draw and attack.",2,2,{"Step Slash","Drawn Double Slash"}},
+    {"Spirit Combo","Choose the finisher for your Spirit Blade combo.",0,2,{"Spirit Roundslash Combo","Spirit Reckoning Combo"}},
+    {"Sheathe Combo","After attacking, press Spirit + B to sheathe.",4,2,{"Special Sheathe Combo","Sacred Sheathe Combo"}},
+    {"Silkbind ZL+X","Press ZL + X with your weapon drawn.",WORLD_RED_SILK_X,3,{"Tempered Spirit Blade","Silkbind Sakura Slash","Soaring Kick"}},
+    {"Silkbind ZL+A","Press ZL + A with your weapon drawn.",WORLD_RED_SILK_A,2,{"Serene Pose","Harvest Moon"}},
+    {"Long Sword Settings","Set sheathing, Wirebugs, evasion and controls.",0,0,{0}},
+};
+#define book_rows (*(ml_ls_use_english() ? &book_rows_en : &book_rows_zh))
+static const struct BookRow common_rows_zh[]={
     {"特殊纳刀速度","朱苍两书共用。选用《曙光》相应纳刀术等级的入鞘动作。",WORLD_SPECIAL_QUICK_SHEATHE_LEVEL,4,
         {"无纳刀术","纳刀术 Lv1","纳刀术 Lv2","纳刀术 Lv3"}},
     {"神威居合纳刀速度","朱苍两书共用。影响神威居合的入鞘和蓄力起手。",WORLD_SACRED_QUICK_SHEATHE_LEVEL,4,
@@ -47,7 +72,26 @@ static const struct BookRow common_rows[]={
         {"关闭","开启"}},
     {"冲刺与气刃键","原生共用肩键。分离时 R 冲刺和收刀，ZR 气刃。",WORLD_SPLIT_DASH_WEAPON,2,
         {"原生模式","分离模式"}},
+    {"神威蓄力回避距离","只改变神威蓄力中四向垫步的位移。",WORLD_SACRED_EVADE_EXTENDER,4,
+        {"无回避距离","回避距离 Lv1","回避距离 Lv2","回避距离 Lv3"}},
+    {"翔虫使","Lv2 加快受身冷却，Lv3 另加快地面恢复。三只翔虫常驻，Lv1 无临时虫可延长。",WORLD_WIREBUG_WHISPERER,4,
+        {"无翔虫使","翔虫使 Lv1","翔虫使 Lv2","翔虫使 Lv3"}},
 };
+static const struct BookRow common_rows_en[]={
+    {"Special Sheathe Speed","Quick Sheathe level for Special Sheathe.\nApplies to both scrolls.",WORLD_SPECIAL_QUICK_SHEATHE_LEVEL,4,
+        {"No Quick Sheathe","Quick Sheathe Lv1","Quick Sheathe Lv2","Quick Sheathe Lv3"}},
+    {"Sacred Sheathe Speed","Adjusts Sacred Sheathe entry and charge startup.\nApplies to both scrolls.",WORLD_SACRED_QUICK_SHEATHE_LEVEL,4,
+        {"No Quick Sheathe","Quick Sheathe Lv1","Quick Sheathe Lv2","Quick Sheathe Lv3"}},
+    {"Button Hints","Show button and Silkbind hints during quests.",BOOK_HINTS_SETTING,2,
+        {"Off","On"}},
+    {"Dash and Spirit","Native: one shoulder button for both.\nSplit: R dashes or sheathes. ZR uses Spirit.",WORLD_SPLIT_DASH_WEAPON,2,
+        {"Native","Split"}},
+    {"Sacred Sheathe Evade","Sets step distance while charging Sacred Sheathe.\nApplies in all four directions.",WORLD_SACRED_EVADE_EXTENDER,4,
+        {"No Evade Extender","Evade Extender Lv1","Evade Extender Lv2","Evade Extender Lv3"}},
+    {"Wirebug Whisperer","Lv2: faster Wirefall recovery.\nLv3: also faster ground recovery.\nAll three Wirebugs are permanent.",WORLD_WIREBUG_WHISPERER,4,
+        {"No Wirebug Whisperer","Wirebug Whisperer Lv1","Wirebug Whisperer Lv2","Wirebug Whisperer Lv3"}},
+};
+#define common_rows (*(ml_ls_use_english() ? &common_rows_en : &common_rows_zh))
 enum { BOOK_ROW_COUNT=sizeof(book_rows)/sizeof(book_rows[0]) };
 enum { COMMON_ROW_COUNT=sizeof(common_rows)/sizeof(common_rows[0]), BOOK_COMMON_ROW=BOOK_ROW_COUNT-1 };
 static unsigned editing_settings, edit_book, pick_row, picker_parent, detail_pages_visible;
@@ -86,9 +130,9 @@ static Word native(unsigned offset, Word a, Word b, Word c, Word d)
 static const char *world_name(void)
 {
 #if ML_WORLD_STYLE_ENHANCED
-    return "崛起风格";
+    return LS_TEXT("崛起风格","Rise Style");
 #else
-    return "世界风格";
+    return LS_TEXT("世界风格","World Style");
 #endif
 }
 static void set_text(Word ui, unsigned node, unsigned part, const char *value)
@@ -140,10 +184,10 @@ static Word description(Word down, Word kind, Word row, Word page)
     Word result = original_description(down, kind, 0, page);
     set_text(down, 2, 2, world_name());
 #if ML_WORLD_STYLE_ENHANCED
-    set_text(down,3,2,world_style_selected()?"按 A 设置替换技。":
-        "装备崛起风格后可设置朱之书和苍之书的替换技。");
+    set_text(down,3,2,world_style_selected()?LS_TEXT("按 A 设置替换技。","Press A to choose Switch Skills."):
+        LS_TEXT("装备崛起风格后可设置朱之书和苍之书的替换技。","Equip Rise Style to edit both scrolls."));
 #else
-    set_text(down, 3, 2, "使用太刀时，可从攻击派生特殊纳刀与居合。");
+    set_text(down, 3, 2, LS_TEXT("使用太刀时，可从攻击派生特殊纳刀与居合。","Chain Long Sword attacks into Special Sheathe and Iai slashes."));
 #endif
     return result;
 }
@@ -242,6 +286,30 @@ static void clear_values(Word menu)
     if((editing_settings==BOOK_PAGE || editing_settings==BOOK_COMMON) && has_value_column(menu))
         for(unsigned i=0;i<BOOK_ROW_COUNT;++i)native(0x56e530,menu,settings_nodes[i],3,0);
 }
+#define LS_LEVELS {"Off","Lv 1","Lv 2","Lv 3"}
+static const struct BookSummary {
+    const char *title;
+    const char *choices[4];
+} book_summary_en[] = {
+    {"Draw Attack", {"Step Slash","Double Slash"}},
+    {"Spirit Combo", {"Roundslash","Reckoning"}},
+    {"Sheathe Combo", {"Special","Sacred"}},
+    {"Silkbind ZL+X", {"Tempered Blade","Sakura Slash","Soaring Kick"}},
+    {"Silkbind ZL+A", {"Serene Pose","Harvest Moon"}},
+    {"Shared Settings", {0}},
+}, common_summary_en[] = {
+    {"Special Sheathe Speed", LS_LEVELS},
+    {"Sacred Sheathe Speed", LS_LEVELS},
+    {"Button Hints", {"Off","On"}},
+    {"Dash / Spirit", {"Native","Split"}},
+    {"Sacred Step Range", LS_LEVELS},
+    {"Wirebug Whisperer", LS_LEVELS},
+};
+#undef LS_LEVELS
+_Static_assert(sizeof(book_summary_en)/sizeof(*book_summary_en)==BOOK_ROW_COUNT,
+               "English scroll overview must match the normal scroll rows");
+_Static_assert(sizeof(common_summary_en)/sizeof(*common_summary_en)==COMMON_ROW_COUNT,
+               "English settings overview must match the normal settings rows");
 static void show_settings_page(Word box,unsigned view,unsigned selected)
 {
     Word menu=word(box,4),down=word(box,8);
@@ -258,19 +326,28 @@ static void show_settings_page(Word box,unsigned view,unsigned selected)
     native(0x54edec,box+12,count,1,0);
     *byte_at(box,25)=selected;
     native(0x5c5500,word(menu,88),count,0,0);
-    set_text(menu,5,3,view==BOOK_COMMON || (picker && picker_parent==BOOK_COMMON)?"太刀共用设置":book_names[edit_book]);
+    const unsigned english=ml_ls_use_english();
+    const struct BookSummary *summary=0;
+    if(english && !picker)
+        summary=view==BOOK_COMMON?common_summary_en:book_summary_en;
+    const char *heading=view==BOOK_COMMON || (picker && picker_parent==BOOK_COMMON)
+        ?LS_TEXT("太刀共用设置","Long Sword Settings"):book_names[edit_book];
+    set_text(menu,5,3,english && picker?picker->title:heading);
     for(unsigned i=0;i<count;++i){
         const struct BookRow *setting=picker?picker:settings_row(view,i);
         native(0x56e530,menu,settings_nodes[i],1,i==marked);
-        set_text(menu,settings_nodes[i],2,picker?picker->choices[i]:setting->title);
+        set_text(menu,settings_nodes[i],2,picker?picker->choices[i]:(summary?summary[i].title:setting->title));
         if(values){
             native(0x56e530,menu,settings_nodes[i],3,setting->count!=0);
-            if(setting->count)set_text(menu,settings_nodes[i],3,setting->choices[selected_choice(view,i)]);
+            if(setting->count){
+                unsigned choice=selected_choice(view,i);
+                set_text(menu,settings_nodes[i],3,summary?summary[i].choices[choice]:setting->choices[choice]);
+            }
         }
     }
     native(0x548e24,box,0,0,0);
-    settings_prompt(box,view==BOOK_PAGE?"L/R 切换书页  X 共用设置  A 选择  B 返回":
-        view==BOOK_COMMON?"A 选择  B 返回":"A 确定  B 返回");
+    settings_prompt(box,view==BOOK_PAGE?LS_TEXT("L/R 切换书页  X 共用设置  A 选择  B 返回","L/R Scroll   X Setup   A Edit   B Back"):
+        view==BOOK_COMMON?LS_TEXT("A 选择  B 返回","A Select   B Back"):LS_TEXT("A 确定  B 返回","A Confirm   B Back"));
 }
 static void close_settings(Word box)
 {
@@ -286,7 +363,7 @@ static void close_settings(Word box)
             native(0x56e808,menu,settings_nodes[i],2,native(0x55bc4c,messages,1,message,0));
         }
     }
-    set_text(menu,5,3,"选择风格");
+    set_text(menu,5,3,LS_TEXT("选择风格","Select Style"));
     native(0x638c20,menu,word(menu,100),word(menu,104),0);
     *byte_at(box,25)=WORLD_ROW;
     extend_list(box,0);
@@ -324,7 +401,7 @@ static void update_settings(Word box, Word pad)
                     gu_native_mod_settings_v1(WORLD_SETTINGS_WRITE,index,row);
                 native(0x54f260,0,saved?6:3,0,0);
                 if(saved)show_settings_page(box,picker_parent,pick_row);
-                else set_text(word(box,8),3,2,"设置保存失败，请重试。");
+                else set_text(word(box,8),3,2,LS_TEXT("设置保存失败，请重试。","Could not save settings. Please try again."));
             }
         }
     }
@@ -395,7 +472,7 @@ static Word status_large(Word ui, Word record, Word detail, Word d)
         Word cursor = word(ui, 80);
         if (detail && cursor && *byte_at(cursor, 13) == 0) {
             set_text(ui, 0x14, 1, world_name());
-            set_text(ui, 0x14, 2, "使用太刀时，可从攻击派生特殊纳刀与居合。");
+            set_text(ui, 0x14, 2, LS_TEXT("使用太刀时，可从攻击派生特殊纳刀与居合。","Chain Long Sword attacks into Special Sheathe and Iai slashes."));
         }
     }
     return result;

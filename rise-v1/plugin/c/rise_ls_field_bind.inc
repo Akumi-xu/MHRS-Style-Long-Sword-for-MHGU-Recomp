@@ -1,7 +1,7 @@
 static struct { void *actor; unsigned area, action; } ls_low_landing;
 static struct {
     void *actor;
-    unsigned area,roll,landing,sample,held,pending,wirefall,impulse;
+    unsigned area,roll,landing,sample,held,pending,wirefall,impulse,back_roll;
     float air_time;
 } ls_drawn_ledge;
 static struct {
@@ -44,6 +44,7 @@ static unsigned rise_ledge_motion(void *actor,unsigned action,unsigned motion)
         ls_drawn_ledge=(typeof(ls_drawn_ledge)){
             .actor=actor,.area=byte(actor,AREA),.roll=action==14,
             .sample=sample_sequence,.held=held,
+            .back_roll=action==14&&u16(actor,MOTION)==0x500+RISE_ROLL_BACK_SLOT,
         };
         return action==14?LS_LEDGE_ROLL:LS_LEDGE_DROP;
     }

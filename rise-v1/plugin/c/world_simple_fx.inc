@@ -16,7 +16,7 @@ static void world_fx_begin(void *a){
 }
 static uptr world_sfx_place(void *a,const float *point,unsigned uid,const float *blade,const float *angles)
 {
-    if(ML_WORLD_STYLE_ENHANCED&&uid<0x3fe0)return 0;
+    if(ML_WORLD_STYLE_ENHANCED&&uid!=0x4152)return 0;
     if(!world_sfx_ready||*(void **)(main_base+0x18509e8)!=world_sfx_manager)return 0;
     unsigned char request[0x110] __attribute__((aligned(16)));
     ((void (*)(void *))(main_base+0x40b10))(request);put(request,8,2);
@@ -131,7 +131,7 @@ static void world_fx_tick(void *a)
         void *manager=*(void **)(main_base+0x2126a64);if(!manager)return;
         uptr *vt=*(uptr **)manager;
         world_sfx_archive=((void *(*)(void *,void *,const char *,unsigned))vt[0x30/4])
-            (manager,(void *)(main_base+0x2124df0),ML_WORLD_STYLE_ENHANCED?"arc/forge/rise_ls_fx":"arc/forge/world_simple_fx",1);
+            (manager,(void *)(main_base+0x2124df0),ML_WORLD_STYLE_ENHANCED?"arc/forge/rise_ls_helm_landing":"arc/forge/world_simple_fx",1);
         if(!world_sfx_archive){world_sfx_failed=1;return;}
     }
     if(!world_sfx_ready){
@@ -140,7 +140,7 @@ static void world_fx_tick(void *a)
         if(!(flags&1))return;
         unsigned n=word(world_sfx_archive,0x68);void **objects=*(void ***)((uptr)world_sfx_archive+0x64);
 #if ML_WORLD_STYLE_ENHANCED
-        if(n!=RISE_PRIVATE_FX_COUNT||!objects)return;
+        if(n!=4||!objects)return; /* PEL, slash EFX, atlas TEX and UVS. */
 #else
         if(n!=WORLD_SIMPLE_FX_COUNT||!objects)return;
 #endif
@@ -160,7 +160,9 @@ static void world_fx_tick(void *a)
             if(world_resource_path((char *)objects[i]+8,"effect/world/tf_3d05"))world_foresight_resources[1]=objects[i];
             if(world_resource_path((char *)objects[i]+8,"effect/world/tf_3d06"))world_foresight_resources[2]=objects[i];
             if(world_resource_path((char *)objects[i]+8,"effect/world/iai_line_blade_white"))world_white_resource=objects[i];
-            if(*(uptr *)objects[i]==main_base+0x175261c&&world_resource_path((char *)objects[i]+8,"effect/pel/pl/world_simple"))pel=objects[i];
+            const char *pel_path=ML_WORLD_STYLE_ENHANCED
+                ?"effect/pel/pl/rise_ls_helm_landing":"effect/pel/pl/world_simple";
+            if(*(uptr *)objects[i]==main_base+0x175261c&&world_resource_path((char *)objects[i]+8,pel_path))pel=objects[i];
         }
         if(!pel)return;
         void *manager=*(void **)(main_base+0x18509e8);
@@ -171,7 +173,16 @@ static void world_fx_tick(void *a)
         log_event("world_simple_fx_ready",(u32)(uptr)a,word(world_sfx_handle,4),n,0);
     }
 #if ML_WORLD_STYLE_ENHANCED
-    world_rise_fx_tick(a);
+    static unsigned helm_landing_binding;
+    if(world_bound&&world.actor==(u32)(uptr)a&&world.epoch==byte(a,AREA)&&
+       world.move==W_SILK&&world.source==W_KICK_HELM_LAND&&
+       u16(a,STATE)==16&&u16(a,MOTION)==0x500+world.slot&&
+       helm_landing_binding!=bind_generation&&real(a,FRAME)<9.f){
+        helm_landing_binding=bind_generation;
+        const float point[]={real(a,0x40),real(a,0x44),real(a,0x48)};
+        const float angles[]={0.f,0.f,90.f};
+        world_sfx_place(a,point,0x4152,0,angles);
+    }
     return;
 #endif
     world_helm_stroke_tick(a);

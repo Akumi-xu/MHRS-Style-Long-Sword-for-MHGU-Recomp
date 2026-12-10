@@ -280,6 +280,24 @@ static Word apply_starting_root(Word actor, Word b, Word c, Word d)
 
 static Word evaluate_field_root(Word actor, Word b, Word c, Word d)
 {
+#ifdef RISE_LS_ITEMS
+    extern float ml_ls_sacred_evade_scale(Word actor);
+    if (sample_field_track && FIELD(Word, actor, FIELD_ROOT_CURSOR) &&
+        !FIELD(uint8_t, actor, PHYSICS_MODE) && combat_active(actor)) {
+        float rate = ml_ls_sacred_evade_scale(actor);
+        if (rate > 1.f) {
+            /* Change the horizontal root delta before GU applies its native
+               collision. The original evaluator records the unscaled sample. */
+            struct FieldTrackValue next = field_sample_track(FIELD(Word, actor, FIELD_ROOT_CURSOR),
+                FIELD(float, actor, FIELD_DRAW_FRAME));
+            for (unsigned axis = 0; axis < 3; axis += 2) {
+                float *previous = &FIELD(float, actor, FIELD_PREVIOUS_ROOT + 4 * axis);
+                *previous -= (rate - 1.f) * (next.axes[axis] - *previous);
+            }
+            return original_field_root(actor,b,c,d);
+        }
+    }
+#endif
     if (actor == hopper_actor && (hopper_phase == HOPPER_MORPH || hopper_phase == HOPPER_START) &&
         FIELD(float, actor, FIELD_DRAW_FRAME) < 3.f && (FIELD(Word, actor, 0x4bc) & 1u) &&
         hopper_weapon_bound(actor) && !FIELD(uint8_t, actor, PHYSICS_MODE) && combat_active(actor))

@@ -31,6 +31,46 @@ static void *world_native_audio_request(void **archive,const char *path,const ch
     return 0;
 }
 
+
+/* MOT160 EPV expansion and SpacingShell loop. Scope the GU stop to this field. */
+static void rise_field_audio_tick(void *actor)
+{
+    static void *archive,*request,*owner,*sound_manager;
+    static unsigned serial,phase,channel;
+    static _Alignas(16) float point[4];
+    void *manager=*(void **)(main_base+0x1896f5c);
+    typedef void (*Play)(void *,unsigned,void *,unsigned,void *,const float *,void *);
+    Play play=(Play)(main_base+0x4ee980);
+    unsigned live=actor && actor==world_harvest.actor && world_harvest.frames>0.f;
+    if(owner && (!live || owner!=actor || serial!=world_harvest.cast_serial || manager!=sound_manager)){
+        if(phase==2 && manager && manager==sound_manager){
+            play(manager,channel,request,2,&owner,point,actor);
+            log_event("rise_field_se_stop",(uptr)actor,serial,2,sample_sequence);
+        }
+        owner=0;
+    }
+    if(!live || !manager)return;
+    if(!request)request=world_native_audio_request(&archive,"arc/forge/rise_harvest_audio",
+                                                 "sound/se/forge/rise_harvest/snd_field");
+    if(!owner){
+        owner=actor; serial=world_harvest.cast_serial; sound_manager=manager; phase=0;
+        channel=byte(actor,0x111a)?13:12;
+        for(unsigned i=0;i<3;++i)point[i]=world_harvest.center[i];
+    }
+    float age=5400.f-world_harvest.frames;
+    unsigned cast=world.actor==(uptr)actor && world.source==W_HARVEST && u16(actor,MOTION)==0x510;
+    if(phase<=1 && age>4.f && !cast){phase=3;return;}
+    if(!request)return;
+    if(phase==0 && cast && real(actor,FRAME)>=83.f){
+        play(manager,channel,request,0,&owner,point,actor); phase=1;
+        log_event("rise_field_se_open",(uptr)actor,serial,0,(unsigned)real(actor,FRAME));
+    }
+    if(phase==1 && cast && real(actor,FRAME)>=120.f){
+        play(manager,channel,request,1,&owner,point,actor); phase=2;
+        log_event("rise_field_se_loop",(uptr)actor,serial,1,(unsigned)age);
+    }
+}
+
 #include "rise_longsword_audio.h"
 #include "rise_scroll_audio.h"
 static void *rise_ls_extra_archive,*rise_ls_extra_request;
@@ -314,6 +354,11 @@ static void world_rise_audio_tick(void *a)
             *last=request;
         }
         unsigned playback_request=request;
+        if(world.source==W_HARVEST && world.move==W_SILK && motion==0x510 && prop){
+            /* Harvest-specific aliases retain the shared silk sounds on other moves. */
+            if(request>=9 && request<=13)playback_request=40+request-9;
+            else if(request>=37 && request<=39)playback_request=45+request-37;
+        }
 #ifdef RISE_COMPACT_WEAPON_AUDIO
         if(bank==world_rise_audio_request){
             if(request>=sizeof(rise_weapon_request_map)||rise_weapon_request_map[request]<0)continue;

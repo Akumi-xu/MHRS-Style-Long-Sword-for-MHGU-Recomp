@@ -15,11 +15,20 @@ static unsigned rise_art_hidden(uintptr_t query)
 }
 static unsigned rise_art_id(uintptr_t eq,unsigned slot)
 {
-    return rise_art_hidden(eq)?0:art_native_id(eq,slot);
+    if(rise_art_hidden(eq))return 0;
+    unsigned id=art_native_id(eq,slot);
+    if(id>=95&&id<=106){
+        /* Camp equipment changes can carry the old Long Sword arts into a new
+         * live weapon. Validate only the current local quest hunter's record. */
+        void *actor=world_scroll_quest_actor();
+        uintptr_t equipment=actor?word(actor,0x13c4):0;
+        if(equipment&&eq==equipment+4&&byte((void *)equipment,0x4d4)!=7)return 0;
+    }
+    return id;
 }
 static unsigned rise_art_sp(uintptr_t eq,unsigned slot)
 {
-    return rise_art_hidden(eq)?0:art_native_sp(eq,slot);
+    return rise_art_id(eq,slot)?art_native_sp(eq,slot):0;
 }
 static void rise_art_bind(void *a)
 {

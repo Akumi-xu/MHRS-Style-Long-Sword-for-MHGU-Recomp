@@ -197,6 +197,17 @@ static void bind_field_gait(Word actor, Word *motion, Word *flags, float *blend,
         } else if (field_braking(previous)) {
             /* The Run and Dash exits on Field 82/83 both enter the loop at F0. */
             skip_start = true;
+#ifdef RISE_LS_ITEMS
+        } else if (action == FIELD_DASH_ACTION && previous_family >= 4 &&
+                   FIELD(uint16_t, actor, STICK_MAGNITUDE) >= FIELD_STICK_RUN) {
+            int angle = (int16_t)(input_heading(actor) - FIELD(uint16_t, actor, HEADING));
+            if (angle > -8192 && angle < 8192) {
+                mix = 8;
+                skip_start = true;
+            } else if (*motion == 3) {
+                source = field_direction_start(actor, false);
+            }
+#endif
         } else if (*motion == 4) {
             bool right_start = previous_family < 4 && (previous_family & 1);
             bool walk_to_dash = previous_family >= 2 && action == FIELD_DASH_ACTION;
@@ -206,6 +217,14 @@ static void bind_field_gait(Word actor, Word *motion, Word *flags, float *blend,
             bool light_dash_start = action == FIELD_DASH_ACTION &&
                 FIELD(uint16_t, actor, STICK_MAGNITUDE) < FIELD_STICK_RUN;
             source = field_direction_start(actor, light_dash_start);
+#ifdef RISE_LS_ITEMS
+            if (action == FIELD_DASH_ACTION && previous_family < 4 && frame >= 8.f) {
+                source = FIELD_DASH_LOOP;
+                first = previous_family & 1 ? 26.f : 0.f;
+                mix = 8;
+                skip_start = true;
+            } else
+#endif
             if (previous_family < 4) {
                 source = previous;
                 first = frame;
@@ -294,6 +313,11 @@ static void select_field_dash_clip(Word actor)
 static void set_field_gait_rate(Word actor)
 {
     float speed = field_loop_rate(actor);
+#ifdef RISE_LS_ITEMS
+    if (field_start_family(field_gait.source) < 4 && !field_walking_action(FIELD(uint16_t, actor, ACTION_NO)) &&
+        FIELD(uint16_t, actor, STICK_MAGNITUDE) >= FIELD_STICK_RUN)
+        speed *= 1.5f;
+#endif
     set_main_motion_rate(actor, speed);
     FIELD(float, actor, 0x14b4) = speed;
 }

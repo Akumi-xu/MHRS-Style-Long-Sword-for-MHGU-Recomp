@@ -1,3 +1,4 @@
+#include "rise_ls_locale.h"
 extern bool igCollapsingHeader_TreeNodeFlags(const char *, int);
 extern void igTextUnformatted(const char *, const char *);
 extern bool igRadioButton_Bool(const char *, bool);
@@ -35,8 +36,8 @@ static void update_radial_settings(void)
     unsigned sections = radial_editor.save_requested;
     radial_editor.save_requested = 0;
     bool ok = character == radial_editor.character && save_radial_profile(character, &radial_editor.request);
-    if (sections & EDIT_WHEEL) radial_editor.status = ok ? "轮盘预设已保存" : "预设未保存，请重试";
-    if (sections & EDIT_SCROLL_HUD) radial_editor.hud_status = ok ? "HUD 设置已保存" : "设置未保存，请重试";
+    if (sections & EDIT_WHEEL) radial_editor.status = ok ? LS_TEXT("轮盘预设已保存","Radial preset saved") : LS_TEXT("预设未保存，请重试","Could not save preset. Try again.");
+    if (sections & EDIT_SCROLL_HUD) radial_editor.hud_status = ok ? LS_TEXT("HUD 设置已保存","HUD settings saved") : LS_TEXT("设置未保存，请重试","Could not save settings. Try again.");
     if (ok) forge_log(1, "[rise-items/settings] saved character %u, sections %u", character, sections);
 }
 
@@ -44,7 +45,7 @@ static bool prepare_radial_editor(void)
 {
     unsigned character = book_character();
     if (!radial_loaded || !local_record() || character >= BOOK_CHARACTERS) {
-        igTextUnformatted("请先读取角色存档。", 0);
+        igTextUnformatted(LS_TEXT("请先读取角色存档。","Load a character first."), 0);
         return false;
     }
     if (radial_editor.character != character) {
@@ -71,8 +72,8 @@ static void draw_wheel_editor(void)
         radial_editor.status = 0;
     }
 
-    static const char *const groups[] = {"第 1 组", "第 2 组", "第 3 组", "第 4 组"};
-    static const char *const directions[] = {"上", "右上", "右", "右下", "下", "左下", "左", "左上"};
+    const char *const groups[] = {"第 1 组", "第 2 组", "第 3 组", "第 4 组"};
+    const char *const directions[] = {"上", "右上", "右", "右下", "下", "左下", "左", "左上"};
     for (unsigned page = 0; page < RADIAL_PAGES; ++page) {
         if (page) igSameLine(0.f, -1.f);
         if (igRadioButton_Bool(groups[page], radial_editor.page == page)) radial_editor.page = page;
@@ -110,25 +111,25 @@ static void draw_scroll_hud_editor(void)
 {
     struct ScrollHudOptions *hud = &radial_editor.draft.hud;
     bool book = (hud->visible & SCROLL_HUD_BOOK) != 0, skills = (hud->visible & SCROLL_HUD_SKILLS) != 0;
-    bool changed = igCheckbox("显示疾替之书", &book);
+    bool changed = igCheckbox(LS_TEXT("显示疾替之书","Show Switch Skill Scroll"), &book);
 #ifdef RISE_LS_ITEMS
-    if (igCheckbox("显示按键提示", &skills)) changed = true;
+    if (igCheckbox(LS_TEXT("显示按键提示","Button Hints"), &skills)) changed = true;
 #else
-    if (igCheckbox("显示替换技信息", &skills)) changed = true;
+    if (igCheckbox(LS_TEXT("显示替换技信息","Show Switch Skill info"), &skills)) changed = true;
 #endif
     hud->visible = (book ? SCROLL_HUD_BOOK : 0) | (skills ? SCROLL_HUD_SKILLS : 0);
     if (skills) {
-        if (igRadioButton_Bool("拔刀时常显", !hud->dynamic_skills)) {
+        if (igRadioButton_Bool(LS_TEXT("拔刀时常显","Always show when drawn"), !hud->dynamic_skills)) {
             hud->dynamic_skills = 0;
             changed = true;
         }
         igSameLine(0.f, -1.f);
-        if (igRadioButton_Bool("按 ZL 时显示", hud->dynamic_skills)) {
+        if (igRadioButton_Bool(LS_TEXT("按 ZL 时显示","Show while holding ZL"), hud->dynamic_skills)) {
             hud->dynamic_skills = 1;
             changed = true;
         }
         if (hud->dynamic_skills) {
-            static const char *const labels[] = {"5 秒", "10 秒", "15 秒", "20 秒"};
+            const char *const labels[] = {LS_TEXT("5 秒","5 s"), LS_TEXT("10 秒","10 s"), LS_TEXT("15 秒","15 s"), LS_TEXT("20 秒","20 s")};
             for (unsigned i = 0; i < 4; ++i) {
                 unsigned seconds = 5 * (i + 1);
                 if (i) igSameLine(0.f, -1.f);
@@ -140,9 +141,9 @@ static void draw_scroll_hud_editor(void)
         }
     }
     const Vec2 usual = {0.f, 0.f};
-    if (igButton("保存 HUD 设置", usual)) request_radial_save(EDIT_SCROLL_HUD);
+    if (igButton(LS_TEXT("保存 HUD 设置","Save HUD settings"), usual)) request_radial_save(EDIT_SCROLL_HUD);
     igSameLine(0.f, -1.f);
-    if (igButton("恢复 HUD 默认", usual)) {
+    if (igButton(LS_TEXT("恢复 HUD 默认","Reset HUD defaults"), usual)) {
         *hud = default_scroll_hud;
         changed = true;
     }

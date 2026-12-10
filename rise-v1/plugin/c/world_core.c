@@ -312,6 +312,19 @@ unsigned w_rotation(WState *s,const WObservation *o,unsigned *heading)
     s->turn_sample=b->sample_sequence;
 #if ML_WORLD_STYLE_ENHANCED
     float frame=b->animation_frame;
+    if(s->move==W_SILK&&s->source==W_KICK_HELM_RISE){
+        /* MOT133 uses AngleSpeed SlowM while lining up the downstroke.
+         * Carry the latest aim into the automatic or commanded cut. */
+        if(o->grounded||frame>=76.f||b->magnitude<50)return 0;
+        float step=b->simulation_delta;
+        if(!(step>0.f&&step<=6.f))return 0;
+        const int max_delta=(int)(626.f*step); /* 0.06 rad per 60 Hz tick. */
+        int delta=ml_heading_delta(b->input_heading,b->heading);
+        if(delta>max_delta)delta=max_delta;
+        if(delta<-max_delta)delta=-max_delta;
+        *heading=s->heading=(b->heading+delta)&65535u;
+        return delta!=0;
+    }
     if(s->move==W_FORESIGHT){
         /* MOT147 changes its aim on the return cut. The empty-gauge
          * branch leaves at F46 and uses a shorter blend. */
@@ -487,6 +500,16 @@ static WDecision combine(WDecision earned,WDecision next)
 #if ML_WORLD_INPUT_VM || ML_WORLD_STYLE_ENHANCED
 static WDecision world_recovery_roll(WState *s,const MLObservation *b)
 {
+#if ML_WORLD_STYLE_ENHANCED
+    MLObservation aimed;
+    if(s->move==W_BIG){
+        /* Compare the buffered stick against MOT155's facing at the cancel frame. */
+        extern unsigned ml_iai_pose_heading(unsigned,unsigned);
+        aimed=*b;
+        aimed.heading=ml_iai_pose_heading(b->heading,(unsigned)b->animation_frame);
+        b=&aimed;
+    }
+#endif
     WDecision d=w_leave(s);d.kind=W_ROLL;
     if(ML_WORLD_STYLE_ENHANCED){
 #if ML_WORLD_STYLE_ENHANCED

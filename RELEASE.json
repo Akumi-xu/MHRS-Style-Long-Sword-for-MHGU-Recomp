@@ -3,7 +3,7 @@
   "game": "MHGU 1.4.0",
   "recomp": "0.21.7",
   "forge": "2.0.0",
-  "build": "motion revision 9, Small Iai steering and 23 audio request removals",
+  "build": "Windows bilingual UI, Iai roll direction and Harvest Moon audio; original V1.0 universal compatibility asset",
   "edition": "standard effects",
   "assets": {
     "Universal": {
@@ -14,6 +14,14 @@
       "name": "MHRS-Style-Long-Sword-v1.0.0-Recomp-Universal-Standard.zip",
       "bytes": 28430950,
       "sha256": "a437d04fc471e39bc507f18ae3479ef1c6840df3661b72439e139799f67104ff"
+    },
+    "WindowsBilingual": {
+      "platforms": [
+        "Windows"
+      ],
+      "name": "MHRS-Style-Long-Sword-v1.0.0-Recomp-Windows-Standard-Bilingual.zip",
+      "bytes": 29096988,
+      "sha256": "f2f7bfb9e910f62bf9d7709e13047b95e27da20759591b051871a33519dba888"
     }
   },
   "full_effects_build_inputs": {
