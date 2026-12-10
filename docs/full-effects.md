@@ -1,12 +1,14 @@
 # 从普通版自建全特效 / Build full effects from the standard mod
 
-原 V1.0 通用包与既有全特效构建输入须配套使用。Windows 双语普通版是另一个更新过的构建。
+原 V1.0 通用包与既有全特效构建输入须配套使用。通用双语普通版使用更新后的插件和圆月声库。
 
-The original universal V1.0 ZIP and existing full-effects build inputs are a matched set. The updated bilingual Windows standard ZIP is a separate build.
+The original universal V1.0 ZIP and existing full-effects build inputs are a matched set. The universal bilingual ZIP uses the updated plugin and Harvest Moon banks.
 
 [Windows 中文](full-effects-windows.md#中文) · [Android 中文](full-effects-android.md#中文) · [Windows in English](full-effects-windows.md#english) · [Android in English](full-effects-android.md#english)
 
 ## 中文
+
+全特效版本按 Windows 和 Android 分别构建。下方既有构建输入对应原通用包。
 
 普通版提供招式、动作、装备、音效、HUD、震动及 GU 引擎内效果。全特效版沿用这些内容，再由定制 Recomp 渲染多层刀光、场景折射及遮挡。
 
@@ -42,6 +44,8 @@ python rise-v1/host/scene-build/build_assets.py D:/build/generated-scene --dump 
 先用该分支加载普通版。然后移植 Forge 桥接及快照结构，接入 `forge_iai_scene_sample_v18`。创建 Vulkan 场景 framebuffer 时记录颜色附件，在光照后、HUD 前调用 `iai_draw()`，FSR 关闭时仍记录相机。折射会切换 render pass，需按目标分支复核颜色、深度、布局、同步、MSAA 和 HDR。Relink 与其他分支需要各自构建与实测。
 
 ## English
+
+Full-effects builds are platform-specific. These existing build inputs match the original universal package.
 
 The standard mod supplies the moveset, motion and weapon files, audio, HUD, rumble and GU-native effects. Full effects add host-rendered layered trails, refraction and depth occlusion.
 

@@ -3,7 +3,7 @@
   "game": "MHGU 1.4.0",
   "recomp": "0.21.7",
   "forge": "2.0.0",
-  "build": "Windows bilingual UI, Iai roll direction and Harvest Moon audio; original V1.0 universal compatibility asset",
+  "build": "Universal bilingual standard: Switch Skill menu, Iai roll direction and Harvest Moon audio",
   "edition": "standard effects",
   "assets": {
     "Universal": {
@@ -11,17 +11,9 @@
         "Windows",
         "Android"
       ],
-      "name": "MHRS-Style-Long-Sword-v1.0.0-Recomp-Universal-Standard.zip",
-      "bytes": 28430950,
-      "sha256": "a437d04fc471e39bc507f18ae3479ef1c6840df3661b72439e139799f67104ff"
-    },
-    "WindowsBilingual": {
-      "platforms": [
-        "Windows"
-      ],
-      "name": "MHRS-Style-Long-Sword-v1.0.0-Recomp-Windows-Standard-Bilingual.zip",
-      "bytes": 29096988,
-      "sha256": "f2f7bfb9e910f62bf9d7709e13047b95e27da20759591b051871a33519dba888"
+      "name": "MHRS-Style-Long-Sword-v1.0.0-Recomp-Universal-Standard-Bilingual.zip",
+      "bytes": 29095634,
+      "sha256": "060bf0eb3ea7fa511450f5dc00de5fdc900b1a98bee2a1ff02bb2904c2ee22ef"
     }
   },
   "full_effects_build_inputs": {

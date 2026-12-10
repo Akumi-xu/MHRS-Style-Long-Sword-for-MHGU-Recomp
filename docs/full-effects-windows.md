@@ -1,8 +1,8 @@
 # Windows · 从普通版自建全特效 / Build full effects from the standard ZIP
 
-请用原 V1.0 通用包搭配本指南的构建组件。Windows 双语普通包里的插件和圆月声库属于新版。
+请用原 V1.0 通用包搭配本指南的构建组件。通用双语普通包里的插件和圆月声库属于新版。
 
-Use the original V1.0 universal ZIP with the build inputs in this guide. The bilingual Windows standard ZIP uses the updated plugin and Harvest Moon banks.
+Use the original V1.0 universal ZIP with the build inputs in this guide. The universal bilingual ZIP uses the updated plugin and Harvest Moon banks.
 
 ## 中文
 
