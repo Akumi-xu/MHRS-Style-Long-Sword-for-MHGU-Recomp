@@ -1,3 +1,7 @@
+> 世界风格太刀已经转交给我的朋友制作，地址：[https://github.com/CDD0321/MHGU-WORLD-STYLE-LONG-SWORD](https://github.com/CDD0321/MHGU-WORLD-STYLE-LONG-SWORD)
+>
+> My friend [CDD0321](https://github.com/CDD0321/MHGU-WORLD-STYLE-LONG-SWORD) has taken over development of the World-Style Long Sword.
+
 # 崛起风格太刀 / Rise-Style Long Sword
 
 [下载通用版 / Download ZIP](https://github.com/Akumi-xu/MHRS-Style-Long-Sword-for-MHGU-Recomp/releases/download/v1.2.0-Recomp/MHRS-Style-Long-Sword-v1.2.0-Recomp-Universal-Standard-Bilingual.zip) · [发布页 / Release](https://github.com/Akumi-xu/MHRS-Style-Long-Sword-for-MHGU-Recomp/releases/tag/v1.2.0-Recomp)
