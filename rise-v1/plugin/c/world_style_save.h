@@ -10,4 +10,6 @@ void world_style_select(unsigned enabled);
 unsigned world_style_set_selected(unsigned slot);
 unsigned world_style_save_install(uintptr_t base);
 
+int rise_shared_entry(uintptr_t base, unsigned off);
+unsigned rise_sdk_style(void);
 #endif

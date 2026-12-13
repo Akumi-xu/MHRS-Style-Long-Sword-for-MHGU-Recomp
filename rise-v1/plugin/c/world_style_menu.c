@@ -29,7 +29,10 @@ static unsigned preview_slot, installed;
 static Call original_open, original_tick, original_description;
 static Call original_large, original_small, original_preview, original_label;
 
-enum { WORLD_ROW = 6, WORLD_NODE = 0x4e, GUILD_NODE = 7 };
+enum { GUILD_NODE = 7 };
+static unsigned rise_row=6;
+#define WORLD_ROW rise_row
+#define WORLD_NODE (0x4e + rise_row - 6)
 #if ML_WORLD_STYLE_ENHANCED
 enum { MENU_UP=0x10, MENU_DOWN=0x40, MENU_L=0x100, MENU_R=0x200,
        MENU_X=0x1000, MENU_A=0x2000, MENU_B=0x4000 };
@@ -153,6 +156,7 @@ static void label_current(Word menu)
     unsigned world = word(menu, 104) == 0 && world_style_selected();
     native(0x56e530, menu, WORLD_NODE, 1, world);
     if (world) {
+        if(rise_row==7)native(0x56e530,menu,0x4e,1,0);
         native(0x56e530, menu, GUILD_NODE, 1, 0);
         set_text(menu, 0x55, 1, world_name());
     }
@@ -197,12 +201,14 @@ static void extend_list(Word box, unsigned restore_selection)
     Word cursor = box + 12;
     unsigned row = *byte_at(cursor, 13);
     native(0x54edec, cursor, WORLD_ROW + 1, 1, 0);
+    if(rise_row==7)native(0x54ee34,cursor,8,3,0);
     *byte_at(cursor, 13) = restore_selection && word(menu, 104) == 0 && world_style_selected()
         ? WORLD_ROW : row;
     native(0x5c5500, list, WORLD_ROW + 1, 0, 0);
     set_text(menu, WORLD_NODE, 2, world_name());
     label_current(menu);
-    native(0x548e24, box, 0, 0, 0);
+    if(rise_row!=7 || *byte_at(cursor,13)!=6)
+        native(0x548e24, box, 0, 0, 0);
 }
 #if ML_WORLD_STYLE_ENHANCED
 void ml_ls_restore_style_rows(Word box) { extend_list(box,0); }
@@ -231,6 +237,11 @@ static Word open_menu(Word box, Word menu, Word down, Word flags)
     if(!eq||*byte_at(eq,0x4d4)!=7)return result;
 #endif
     if (installed && menu && down && word(box, 128) == 1) {
+        /* SDK configures its rows inside original_open. Preserve its seventh
+         * row and never expand the single-row registered weapon screen. */
+        unsigned total=*(uint16_t *)(box+32);
+        if(total==1 || total>7 || word(menu,100)!=7)return result;
+        rise_row=total==7?7:6;
         box_controller = box;
 #if ML_WORLD_STYLE_ENHANCED
         editing_settings = BOOK_CLOSED;
@@ -238,7 +249,7 @@ static Word open_menu(Word box, Word menu, Word down, Word flags)
 #endif
         extend_list(box, 1);
 #if ML_WORLD_STYLE_ENHANCED
-        art_panel(menu,*byte_at(box,25)==WORLD_ROW);
+        art_panel(menu,rise_row==7 || *byte_at(box,25)==WORLD_ROW);
 #endif
     }
     return result;
@@ -358,7 +369,7 @@ static void close_settings(Word box)
     Word owner=word(main_base,0x1838bd4);
     Word messages=owner?word(owner,0):0;
     if(messages){
-        for(unsigned i=0;i<WORLD_ROW;++i){
+        for(unsigned i=0;i<6;++i){
             Word message=word(main_base,0x16398f0+i*4);
             native(0x56e808,menu,settings_nodes[i],2,native(0x55bc4c,messages,1,message,0));
         }
@@ -438,7 +449,7 @@ static Word box_tick(Word box, Word b, Word c, Word d)
             return 1;
         }
     }
-    /* Only the cursor uses 6. GU's apply path indexes a six-row table and
+    /* Only the cursor uses the extra row. GU's apply path indexes a six-row table and
      * passes the result to the equipment, arts and actor dispatch routines. */
     if (state == 3 && world_row)
         *byte_at(box, 25) = 0;
@@ -452,10 +463,16 @@ static Word box_tick(Word box, Word b, Word c, Word d)
     }
 #endif
 #if ML_WORLD_STYLE_ENHANCED
-    if(next==1)art_panel(word(box,4),*byte_at(box,25)==WORLD_ROW);
+    /* Eight rows reach the Arts preview. Restore it for the Arts screen. */
+    if(next==1)art_panel(word(box,4),rise_row==7 || *byte_at(box,25)==WORLD_ROW);
+    else if(next==5 && state!=5 && rise_row==7)art_panel(word(box,4),0);
 #endif
     if (state == 3 && next == 4)
         world_style_select(world_row);
+    if ((state==2 || state==1) && next==5)
+        world_style_select(0);
+    if (state==1 && next==1 && rise_row==7 && !world_row && *byte_at(box,25)==7)
+        native(0x548e24,box,0,0,0);
     if (next == 1 && next != state)
         extend_list(box, 0);
     if (next == 5 && next != state)

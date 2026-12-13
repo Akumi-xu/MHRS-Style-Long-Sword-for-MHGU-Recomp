@@ -133,7 +133,7 @@ static void world_contact_stop(void *manager,void *attack)
     world_original_contact_stop(manager,attack);
 }
 #if ML_WORLD_STYLE_ENHANCED && ML_WORLD_PRESENTATION
-static unsigned rise_contact_shell(void *);
+static unsigned rise_contact_shell(void *,unsigned *,unsigned *);
 #endif
 static void world_monster_damage(void *manager,void *attack,void *target,void *point,
                                  void *v1,void *v2,void *part,void *shape)
@@ -147,6 +147,7 @@ static void world_monster_damage(void *manager,void *attack,void *target,void *p
     void *hunter=(void *)(uptr)world.actor;
     if(hunter && local_guild(hunter)){
         if((uptr)attack==(uptr)hunter+0x3020){
+            if(point && world_owns_weapon_hit(attack) && (world.move==W_FORESIGHT||world.move==W_SACRED||world.move==W_SMALL||(world.move==W_SILK&&(world_hit==W_TEMPERED_HIT||world_hit==W_SERENE_HIT))))std_hit(hunter,point,0);
             if(world.move!=W_DOWN&&world.move!=W_LAND)
                 rise_pad_contact(hunter,attack,0,world_owns_weapon_hit(attack)?world_hit:-1);
 #ifndef RISE_SE_TEMPERED_START
@@ -154,9 +155,12 @@ static void world_monster_damage(void *manager,void *attack,void *target,void *p
 #endif
         }
         else{
-            unsigned kind=rise_contact_shell(attack);
+            unsigned tier_fx=0,index_fx=0;
+            unsigned kind=rise_contact_shell(attack,&tier_fx,&index_fx);
+            if(kind==W_KICK_HELM_SHELL&&point)std_helm_hit(hunter,point,tier_fx,index_fx);
             if(kind)rise_pad_contact(hunter,attack,kind,-1);
             if(kind)rise_contact_audio(hunter,point,kind,u16(attack,0x34));
+            if(point&&(kind==RISE_IAI_SHELL||kind==W_SAKURA_FIRST_SHELL||kind==W_SAKURA_SECOND_SHELL||kind==W_HARVEST_SHELL))std_hit(hunter,point,kind);
             if(kind==RISE_IAI_SHELL&&point)
                 log_event("rise_iai_impact_fx",u16(attack,0x34),word(point,0),word(point,4),word(point,8));
         }
@@ -217,15 +221,15 @@ static void world_monster_damage(void *manager,void *attack,void *target,void *p
 #endif
 }
 static void (*world_original_shell_position)(void *);
-typedef struct {unsigned shell,request,kind,helm_impact;float until,point[3];} WShellPosition;
+typedef struct {unsigned shell,request,kind,helm_impact,fx_rank,fx_index;float until,point[3];} WShellPosition;
 static WShellPosition world_shell_positions[32];
 #if ML_WORLD_STYLE_ENHANCED && ML_WORLD_PRESENTATION
-static unsigned rise_contact_shell(void *attack)
+static unsigned rise_contact_shell(void *attack,unsigned *tier,unsigned *index)
 {
     for(unsigned i=0;i<32;++i){
         WShellPosition *p=world_shell_positions+i;
         if(p->shell && p->shell+0x13a8==(uptr)attack && p->until>=world_elapsed &&
-           p->request==word((void *)(uptr)p->shell,0x136c))return p->kind;
+           p->request==word((void *)(uptr)p->shell,0x136c)){*tier=p->fx_rank;*index=p->fx_index;return p->kind;}
     }
     return 0;
 }
@@ -302,6 +306,7 @@ static unsigned world_inverse(const float *m,const float *p,float *out)
     for(unsigned j=0;j<3;++j)if(!(out[j]>-1000000&&out[j]<1000000))return 0;
     return 1;
 }
+#include "std_iai_contact.inc"
 static void world_follow_clear(void)
 {
     for(unsigned i=0;i<WORLD_FOLLOW_CAPACITY;++i){world_follow[i].live=0;world_follow[i].remaining=0;}
@@ -311,6 +316,7 @@ static void world_follow_clear(void)
 #if ML_WORLD_STYLE_ENHANCED
     for(unsigned i=0;i<10;++i)rise_iai_contacts[i].target=0;
 #endif
+    std_iai_anchor.live=0;
     world_helm_tier=0;
     world_helm_count=world_helm_emitted=0;
     for(unsigned i=0;i<10;++i)world_primary_cooldown[i].target=0;
@@ -341,7 +347,7 @@ static void world_follow_capture(void *a)
         return;
     }
     int bone=(int16_t)u16(part,0);if(bone==255)bone=-1;
-    if(helm){
+    if(helm||world.counter_success||world_counter_seen){
         int other=(int16_t)u16(part,2);if(other==255)other=-1;
         const float *m1=world_bone(target,bone),*m2=world_bone(target,other);
         if(m1&&m2){
@@ -350,6 +356,7 @@ static void world_follow_capture(void *a)
             if(d2<d1)bone=other;
         }
     }
+    int std_hurt=bone;
     if(!helm)bone=world_nearest_bone(target,a);
     const float *matrix=helm?world_bone(target,bone):bone<0?0:world_raw_bone(target,(unsigned)bone);
     float point[3];
@@ -388,7 +395,7 @@ static void world_follow_capture(void *a)
             rise_iai_contacts[entry].target=(uptr)target;
             rise_iai_contacts[entry].id=id;
             rise_iai_contacts[entry].bind=bind_generation;
-            int hurt=(int16_t)u16(part,0);
+            int hurt=std_hurt;
             if(hurt==255)hurt=-1;
             const float *m=world_bone(target,hurt);
             float attached[3];
@@ -400,6 +407,7 @@ static void world_follow_capture(void *a)
                     *next=(WFollow){.live=1,.target=(uptr)target,.uid=uid,.area=world.epoch,.tier=1,.kind=RISE_IAI_SHELL,
                         .emitted=segment,.bone=hurt,.remaining=(70+4*segment)/60.f,.age=world_elapsed,.rate=1.f,
                         .point={attached[0],attached[1],attached[2]}};
+                    if(!segment&&!std_iai_anchor.live)std_iai_anchor=*next;
                     ++segment;
                 }
                 log_event("rise_iai_mark",id,uid,segment,(u32)real(a,FRAME));
@@ -443,7 +451,7 @@ static u32 world_monster_query(void *manager,void *attack,void *target)
             return 0;
         }
     }
-    u32 result=world_original_monster_query(manager,attack,target);
+    u32 result=std_iai_query(manager,attack,target,own);
 #if ML_WORLD_HELM_TRACE
     if(trace){
         log_event("helm_trace_query_result",u16(attack,0x34),result,byte(attack,0xb4),word(attack,0xb0));
@@ -521,7 +529,7 @@ static unsigned world_burst(void *a,WFollow *job,const float *point)
      * follows its target bone every frame (474674), so intercept that updater
      * only for these owned shells and retain the emitted World position. */
     for(unsigned i=0;i<32;++i)if(!world_shell_positions[i].shell||world_shell_positions[i].until<world_elapsed){
-        world_shell_positions[i]=(WShellPosition){.shell=(u32)(uptr)shell,.request=word(shell,0x136c),.kind=job->kind,
+        world_shell_positions[i]=(WShellPosition){.shell=(u32)(uptr)shell,.request=word(shell,0x136c),.kind=job->kind,.fx_rank=job->tier,.fx_index=job->emitted,
             .helm_impact=job->kind==1?1:(job->kind==2||job->kind==3)?2:0,
             .until=world_elapsed+.6f,.point={point[0],point[1],point[2]}};break;
     }

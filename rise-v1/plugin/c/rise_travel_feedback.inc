@@ -17,10 +17,11 @@ static struct {
 } travel_fx;
 static unsigned travel_serial;
 static float travel_sound_from;
-static unsigned travel_failed;
+static unsigned travel_failed,travel_draw_disabled;
 
 static void travel_load(void)
 {
+    if(travel_draw_disabled&&!RISE_LS_COMMON_AUDIO)return;
     void *manager=*(void **)(main_base+0x18509e8);
     if(travel_failed || (travel_handle && travel_manager==manager))return;
     if(!travel_archive){
@@ -49,6 +50,10 @@ static void travel_load(void)
         if(word(obj,0)==main_base+0x175261c&&world_resource_path(path,"effect/pel/pl/rise_ls_wire"))pel=obj;
         if(RISE_LS_COMMON_AUDIO&&word(obj,0)==main_base+0x1794210&&
            world_resource_path(path,"sound/se/forge/rise_wire/snd_wire"))travel_sound=obj;
+    }
+    if(travel_draw_disabled){
+        if(travel_sound)travel_failed=1; /* Stop polling once audio is available. */
+        return;
     }
     if(!pel||(RISE_LS_COMMON_AUDIO&&!travel_sound))return;
     for(unsigned j=0;j<6;++j)if(!travel_efl[j])return;
@@ -100,6 +105,7 @@ static void travel_draw(unsigned i,void *g,u32 b,u32 c,u32 d)
     void (*draw)(void *,u32,u32,u32)=(void *)(main_base+renderer[i]);
     void *effect=(void *)(uptr)word(g,8);
     void *resource=effect?(void *)(uptr)word(effect,0xf4):0;
+    if(resource && std_draw(i,g,effect,resource))return;
     if(!resource || (resource!=travel_efl[2*i] && resource!=travel_efl[2*i+1])){
         draw(g,b,c,d);return;
     }
@@ -150,6 +156,15 @@ static unsigned travel_fx_install(void)
     static const unsigned slot[]={0x1790850,0x17901d0,0x1790cd8};
     static const unsigned original[]={0xa956d8,0xa7b580,0xab1bec};
     static const uptr replacement[]={(uptr)travel_model_draw,(uptr)travel_glow_draw,(uptr)travel_line_draw};
+    /* A foreign renderer owns a slot. Leave all three intact and keep audio. */
+    for(unsigned i=0;i<3;++i){
+        uptr current=*(volatile uptr *)(main_base+slot[i]);
+        if(current!=main_base+original[i]){
+            travel_draw_disabled=1;
+            log_event("standard_wire_draw_skipped",slot[i],current,main_base+original[i],0);
+            return 1;
+        }
+    }
     for(unsigned i=0;i<3;++i){
         uptr *dst=(uptr *)(main_base+slot[i]);
         if(*dst!=main_base+original[i])return 0;
@@ -171,17 +186,16 @@ static void travel_audio_tick(void *a,float frame)
         owner=a;serial=travel_serial;played=0;
     }
     if(frame<from)return;
-    if(travel.kind==TRAVEL_RECOVER){
-        if(travel.phase==TRAVEL_CAST&&from<12.f&&frame>=12.f)
-            rise_pad_play(a,14,PAD_SWING);
-        return;
-    }
+    /* Wirefall uses slot 72's F6/F28 cues. Keep its distinct F12 rumble. */
+    unsigned recovering=travel.kind==TRAVEL_RECOVER;
+    if(recovering&&travel.phase==TRAVEL_CAST&&from<12.f&&frame>=12.f)
+        rise_pad_play(a,14,PAD_SWING);
     for(unsigned i=0;i<sizeof(rise_travel_cues)/sizeof(*rise_travel_cues);++i){
         const typeof(rise_travel_cues[0]) *cue=rise_travel_cues+i;
         if(cue->slot!=travel.slot||cue->voice||cue->request>1||
            cue->frame<=from||cue->frame>frame||(played&(1u<<cue->request)))continue;
         unsigned request=cue->request?RISE_SE_DASH_PULL:RISE_SE_DASH_CAST;
-        if(!cue->request)rise_pad_play(a,14,PAD_SWING);
+        if(!recovering&&!cue->request)rise_pad_play(a,14,PAD_SWING);
         if(rise_extra_play_at_actor(a,request)){
             played|=1u<<cue->request;
             log_event("rise_travel_audio",(uptr)a,travel.slot,request,(unsigned)frame);
@@ -217,6 +231,7 @@ static void travel_feedback_tick(void *a,float frame,float step)
     if(RISE_LS_COMMON_AUDIO)travel_audio_tick(a,frame);
     else travel_sound_from=frame;
 #endif
+    if(travel_draw_disabled)return;
     unsigned mode=0;float age=0;
     if(travel.phase==TRAVEL_HANG){mode=3;age=travel.age;}
     else if(travel.kind==TRAVEL_RECOVER){

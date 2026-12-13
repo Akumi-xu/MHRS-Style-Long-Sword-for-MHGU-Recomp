@@ -76,7 +76,7 @@ static unsigned world_resource_path(const char *a,const char *b)
 }
 static void log_event(const char *name,u32 a,u32 x,u32 y,u32 z)
 {
-    if(logs>=12000)return;
+    if(logs>=1024)return;
     ++logs;
     char b[160];u32 n=0;const char *prefix="ML_REBUILD: ",*hex="0123456789ABCDEF";
     for(u32 i=0;prefix[i];++i)b[n++]=prefix[i];
@@ -511,6 +511,7 @@ static ValorVoicePeak *world_valor_peak_slot(void *voice,void *manager)
     return world_valor_peaks+(at-first)/2784;
 }
 
+#include "std_mix.inc"
 static void world_scroll_voice_mix(void *voice)
 {
     const unsigned request=word(voice,16);
@@ -1228,7 +1229,8 @@ static unsigned rise_blend_mount(void *a,void *object,unsigned part,unsigned joi
      * during the preceding fractional frame. Capture before that interval. */
     const unsigned sacred_grab=part&&motion==0x500+WORLD_SACRED_FIRST_SLOT&&
         h->motion==motion&&h->last<9.f&&frame>=9.f;
-    const unsigned continuing_air_draw=rise_air_draw_start(motion)&&motion==h->motion&&
+    const unsigned continuing_air_draw=(rise_air_draw_start(motion)||
+        (u16(a,ACTION)==42&&rise_air_spirit_field_motion(motion)))&&motion==h->motion&&
         frame>=h->last&&h->blending&&h->world_anchor;
     if((!same&&!captured)||joint>=255)h->blending=0;
     else if(captured||(!continuing_air_draw&&
@@ -1339,7 +1341,15 @@ static unsigned rise_blend_mount(void *a,void *object,unsigned part,unsigned joi
          * retains the captured mount through the contact update. */
         const unsigned jump_landing=h->motion==0x500+LS_FIELD_JUMP&&
             motion==0x500+LS_FIELD_JUMP_LAND;
-        if(jump_landing&&!part&&joint==12&&h->joint==joint)h->blending=0;
+        const unsigned spirit_landing=rise_air_spirit_field_motion(h->motion)&&
+            (motion==0x500+LS_FIELD_LOW_LAND||motion==0x500+LS_FIELD_MID_LAND||
+             motion==0x500+LS_FIELD_JUMP_LAND)&&u16(a,ACTION)==42;
+        if((jump_landing||spirit_landing)&&!part&&joint==12&&h->joint==joint){
+            /* Only finish the remaining part of a short draw on touchdown.
+             * Once gripped the wrist owns the blade, including its turn. */
+            if(h->last>=5.f||!rise_travel_attack_owned(a))h->blending=0;
+            else h->duration=5.f-h->last;
+        }
         const unsigned round_entry=!part&&motion==0x500+WORLD_ROUND_SLOT&&joint==8;
         h->world_anchor=!wrist_grip&&!(link_grip&&!part)&&!round_entry&&
             (sacred_grab||taking_sheath||(captured&&rise_mount_handoff.world_anchor));
@@ -1984,8 +1994,11 @@ static uptr __attribute__((pcs("aapcs-vfp"))) layer_hook(void *a,u32 layer,u32 m
            (u16(a,ACTION)==76||(u16(a,ACTION)==42&&rise_travel_attack_owned(a)))){
             flags=(flags|0x81u)&~4u; /* Use the LMT falling loop point. */
             blend=8.f;
-            rise_capture_mount(a,0x500+motion-5000,1,start,10.f);
-            if(u16(a,ACTION)==42){
+            unsigned travel_spirit=u16(a,ACTION)==42;
+            rise_capture_mount(a,0x500+motion-5000,1,start,travel_spirit?5.f:10.f);
+            if(travel_spirit){
+                /* Preserve the last evaluated flight pose through the handoff. */
+                if(ml_ls_evade_step_pose((u32)(uptr)a,0x500+motion-5000,start,10.f,0))blend=0;
                 *(unsigned char *)((uptr)a+0x2505)=2;
                 *(unsigned char *)((uptr)a+0x2ed3)=1;
             }
@@ -2196,7 +2209,7 @@ static uptr __attribute__((pcs("aapcs-vfp"))) layer_hook(void *a,u32 layer,u32 m
         if(natural_cast)rise_capture_natural_mount(a,to,start,10.f);
         else if(!field_spirit&&(travel_draw||spirit_land_exit||ready_idle||rise_air_draw_landing(from,to)||
            (from!=to&&to==0x500+LS_FIELD_JUMP&&rise_jump_slash_ready(a))||travel_mount))
-            rise_capture_mount(a,to,1,start,travel_mount?travel_mount:6.f);
+            rise_capture_mount(a,to,1,start,travel_draw?5.f:travel_mount?travel_mount:6.f);
     }
 #endif
     uptr result=original_layer(a,layer,motion,flags,blend,start,speed);
@@ -2357,6 +2370,9 @@ static void rise_jump_slash_contact(void *actor)
        real(actor,0x1014)>0.f||real(actor,0x44)>real(actor,0x10f0)+.05f)return;
     /* Start recovery from the scene solver's resolved ground position. */
     const float airborne=real(actor,FRAME);
+#if ML_WORLD_PRESENTATION
+    rise_travel_swing_contact(actor);
+#endif
     typedef void (*PhysicsMode)(void *,unsigned);
     void *vtable=(void *)(uptr)word(actor,0);
     ((PhysicsMode)(uptr)word(vtable,0x300))(actor,0);
@@ -2536,6 +2552,9 @@ static void rise_air_spirit_recover(void *actor)
     rise_air_contact.actor=0;
     const RiseAirSpirit *p=rise_air_spirit_profiles+rise_air_spirit_attack.kind;
     if(!valid||from!=0x500+p->air||byte(actor,5)!=1)return;
+#if ML_WORLD_PRESENTATION
+    rise_travel_swing_contact(actor);
+#endif
     const unsigned near=contact<=p->near_limit;
     const unsigned slot=near?p->near_slot:p->far_slot;
     const float start=near?0.f:p->far_start;
@@ -2610,13 +2629,13 @@ static u32 update(void *a,u32 b,u32 c,u32 d,NativeCall original)
         if(controller.actor==(u32)(uptr)a)ml_reset(&controller);
 #if ML_WORLD_COMBAT
 #if ML_WORLD_STYLE_ENHANCED
-        ml_ls_common_stop(a);travel_fx_clear(a);
+        ml_ls_common_stop(a);travel_fx_clear(a);if(sv.actor==a){sv.actor=0;__atomic_store_n(&std_mix_owner,0,__ATOMIC_RELAXED);}
         if(world_iai_put_away.actor==a)world_iai_put_away.actor=0;
 #endif
         if(world.actor==(u32)(uptr)a){
             world_physics_end(a);world_cleanup(a,0);world_follow_clear();
             world_normal_gauge_tenths=0;
-            world_regen=world_helm_regen=world_regen_fraction=world_armor=0;w_reset(&world);
+            world_regen=world_helm_regen=world_regen_fraction=0;w_reset(&world);
         }
 #endif
         return original(a,b,c,d);
@@ -2776,10 +2795,18 @@ u32 ml_install(u32 base)
     const u32 expected[]={0x11998b0,0x2cbfcc,0x2e5810,0x2a1d8c,0x119f7a0};
     for(u32 i=0;i<5;++i)if(vt[offsets[i]/4]!=main_base+expected[i]){
         log_event("foreign_vtable_refused",0,offsets[i],vt[offsets[i]/4],main_base+expected[i]);return 0;}
-    if(*(u32 *)(main_base+0x2ab670)!=0xe92d47f0u||*(u32 *)(main_base+0x2ab674)!=0xe24dd018u)return 0;
+    if(!rise_shared_entry(main_base,0x2ab670) && (*(u32 *)(main_base+0x2ab670)!=0xe92d47f0u||*(u32 *)(main_base+0x2ab674)!=0xe24dd018u))return 0;
 #if ML_ATTACHMENT_PREVIEW || ML_WORLD_COMBAT
-    if(*(u32 *)(main_base+0x3078b8)!=0xe92d4bf0u||*(u32 *)(main_base+0x3078bc)!=0xe28db018u)return 0;
-    if(*(u32 *)(main_base+0x308b3c)!=0xe92d47f0u||*(u32 *)(main_base+0x308b40)!=0xed2d8b02u)return 0;
+    if(!rise_shared_entry(main_base,0x3078b8) && (*(u32 *)(main_base+0x3078b8)!=0xe92d4bf0u||*(u32 *)(main_base+0x3078bc)!=0xe28db018u))return 0;
+    if(!rise_shared_entry(main_base,0x308b3c) && (*(u32 *)(main_base+0x308b3c)!=0xe92d47f0u||*(u32 *)(main_base+0x308b40)!=0xed2d8b02u))return 0;
+#endif
+    /* Check known combat conflicts before any patch or non-reversible hook. */
+#if ML_WORLD_COMBAT
+    if(!world_preflight())return 0;
+#if ML_WORLD_STYLE_ENHANCED
+    if(word((void *)main_base,0x280310)!=0xe92d4010u||
+       word((void *)main_base,0x280314)!=0xed2d8b10u){log_event("advance_entry_refused",0x280310,0,0,0);return 0;}
+#endif
 #endif
     original_weapon=(NativeCall)vt[0x324/4];original_common1=(NativeCall)vt[0x318/4];
     original_common2=(NativeCall)vt[0x31c/4];original_layer=(NativeLayer)vt[0xc4/4];virtual_request=(NativeCall)vt[0x2f8/4];
@@ -2829,8 +2856,6 @@ u32 ml_install(u32 base)
 #if ML_WORLD_COMBAT
     if(!world_install()){restore();log_event("world_combat_guard_refused",0,0,0,0);return 0;}
 #if ML_WORLD_STYLE_ENHANCED
-    if(word((void *)main_base,0x280310)!=0xe92d4010u||
-       word((void *)main_base,0x280314)!=0xed2d8b10u){restore();return 0;}
     forge_hook_create((void *)(main_base+0x280310),(void *)world_dividing_advance,(void **)&original_advance);
     if(!original_advance){restore();return 0;}
 #endif
@@ -2841,7 +2866,7 @@ u32 ml_install(u32 base)
 #if ML_WORLD_COMBAT && ML_WORLD_STYLE_ENHANCED
     if(!world_art_hooks()){restore();return 0;}
     if(!rise_ls_install_input()){restore();return 0;}
-    if(RISE_LS_COMMON_AUDIO)world_scroll_voice_install();
+    if(RISE_LS_COMMON_AUDIO)world_scroll_voice_install();else std_mix_install();
 #endif
     installed=1;log_event("clean_backend_installed",0,4,0x2ab670,8);
 #if ML_WORLD_HELM_TRACE

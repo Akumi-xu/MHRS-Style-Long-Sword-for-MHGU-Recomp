@@ -77,12 +77,22 @@ static unsigned world_silk_ground(void)
          world.source==W_KICK_LAND||world.source==W_KICK_HELM_LAND||
          (world.source>=W_SAKURA_DRAW&&world.source<=W_SAKURA_END));
 }
+static unsigned rise_kick_air_phase(unsigned move, unsigned source)
+{
+    if(move!=W_SILK)return 0;
+    switch(source){
+    case W_KICK_LEAP: case W_KICK_FALL:
+    case W_KICK_HIT: case W_KICK_DROP:
+    case W_KICK_HELM_RISE: case W_KICK_HELM_CUT:
+    case W_KICK_HELM_GLIDE: case W_KICK_HELM_FALL:
+        return 1;
+    default:
+        return 0;
+    }
+}
 static void world_physics_begin(void *a,unsigned move,unsigned magnitude)
 {
-    unsigned kick=ML_WORLD_STYLE_ENHANCED&&move==W_SILK&&
-        (world.source==W_KICK_LEAP||world.source==W_KICK_FALL||world.source==W_KICK_HIT||world.source==W_KICK_DROP||
-         (world.source>=W_KICK_HELM_RISE&&world.source<=W_KICK_HELM_FALL)||
-         world.source==W_KICK_HELM_GLIDE);
+    unsigned kick=ML_WORLD_STYLE_ENHANCED&&rise_kick_air_phase(move,world.source);
     if(!kick&&(move<W_RISE||move>W_DOWN)){
         if(!world_silk_step_owned||!world_silk_ground())world_physics_end(a);
         return;

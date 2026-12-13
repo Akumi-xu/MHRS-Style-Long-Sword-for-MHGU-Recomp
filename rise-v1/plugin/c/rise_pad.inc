@@ -41,6 +41,7 @@ static void rise_pad_swap(void *actor)
     rise_pad_play(actor,14,PAD_SWING);
 }
 
+static void shake_contact(void *,void *,int,unsigned);
 static void rise_pad_contact(void *actor,void *attack,unsigned kind,int hit)
 {
     /* One attack ID can intersect multiple parts or targets. Shell IDs are
@@ -54,6 +55,7 @@ static void rise_pad_contact(void *actor,void *attack,unsigned kind,int hit)
     unsigned type=14;
     unsigned slot=rise_pad_slot(actor);
     if(!kind){
+        shake_contact(actor,attack,hit,slot);
         /* MOT112: GU copies the unscaled HDP motion value into attack+0x9c.
          * Its F36 and F72 contacts carry 30 and 56 respectively. Collision
          * can run fractionally before the displayed F72. */

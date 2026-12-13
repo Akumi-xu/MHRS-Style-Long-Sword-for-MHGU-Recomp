@@ -358,15 +358,8 @@ static void __attribute__((pcs("aapcs-vfp"))) set_dash_juice_timer(Word actor, W
     native_dash_juice_timer(actor, kind, time);
 }
 
-#if !defined(RISE_LS_ITEMS) && !defined(RISE_ITEMS_STANDALONE)
-static bool wall_loop_active(Word actor);
-#endif
 static void __attribute__((pcs("aapcs-vfp"))) drink_stamina(Word actor, Word kind, float amount)
 {
-#if !defined(RISE_LS_ITEMS) && !defined(RISE_ITEMS_STANDALONE)
-    if (amount > 0.f && (Word)(uintptr_t)__builtin_return_address(0) == base + 0x29de64 &&
-        wall_loop_active(actor)) return;
-#endif
     /* Suppress only the native passive recovery call for the active drink. */
     if ((Word)(uintptr_t)__builtin_return_address(0) == base + 0x29de64 && amount > 0.f &&
         drinking_on_ground(actor)) {

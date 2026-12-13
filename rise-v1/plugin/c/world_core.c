@@ -414,10 +414,14 @@ WDecision w_leave(WState *s)
 #endif
     s->move=s->bound=s->queued=0;s->source=s->slot=0;s->ground_node=s->main_source=0;return d;
 }
+#if ML_WORLD_STYLE_ENHANCED
+extern unsigned ml_iai_pose_heading(unsigned,unsigned);
+#endif
 static WDecision enter(WState *s,const WObservation *o,unsigned move,unsigned mask)
 {
 #if ML_WORLD_STYLE_ENHANCED
     if(move>=W_THRUST&&move<=W_LAND)return (WDecision){0};
+    const unsigned iai_sheathe=s->move==W_BIG && move==W_SHEATHE;
     if(move==W_SHEATHE&&world_book_sacred(o->setting_changes,o->blue_scroll))move=W_SACRED;
     if(move==W_SACRED){
         s->sacred_frame=0;s->sacred_charge=0;s->sacred_release=0;s->sacred_step_queued=0;
@@ -445,6 +449,11 @@ static WDecision enter(WState *s,const WObservation *o,unsigned move,unsigned ma
     s->ground_node=s->main_source=0;s->entry_start=0;
     s->turn_seen=0;s->turn_sample=0;s->turn_duration=s->turn_fraction=0;
     s->heading=o->base.heading;
+#if ML_WORLD_STYLE_ENHANCED
+    /* MOT155 stores its turn on the skeleton until the exit frame. */
+    if(iai_sheathe)
+        s->heading=ml_iai_pose_heading(s->heading,(unsigned)o->base.animation_frame);
+#endif
     if(o->base.magnitude>=50&&move!=W_SMALL&&move!=W_BIG&&move!=W_THRUST&&move!=W_SACRED&&
        move!=W_DOWN&&move!=W_RISE&&move!=W_LAND&&move!=W_AIR)
         s->heading=o->base.input_heading;
@@ -504,7 +513,6 @@ static WDecision world_recovery_roll(WState *s,const MLObservation *b)
     MLObservation aimed;
     if(s->move==W_BIG){
         /* Compare the buffered stick against MOT155's facing at the cancel frame. */
-        extern unsigned ml_iai_pose_heading(unsigned,unsigned);
         aimed=*b;
         aimed.heading=ml_iai_pose_heading(b->heading,(unsigned)b->animation_frame);
         b=&aimed;

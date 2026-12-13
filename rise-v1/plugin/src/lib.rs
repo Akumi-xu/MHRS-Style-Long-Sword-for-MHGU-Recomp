@@ -22,7 +22,7 @@ fn main(){
     let base=forge::mem::text_addr();
     #[cfg(all(not(ml_animation_preview),not(ml_world_combat)))]
     info!("[ml-rebuild] build=rebuild-b4 native_thrust_transitions=1 legacy_assets=0 scope=fade_step");
-    #[cfg(ml_world_combat)]
+    #[cfg(all(ml_world_combat,not(ml_world_style_enhanced)))]
     info!("[ml-rebuild] build=independent-world-style controller=v1.1");
     #[cfg(ml_world_audio_probe)]
     info!("[ml-rebuild] audio-probe-only=1 independent_entry_deploy=0");
@@ -31,7 +31,7 @@ fn main(){
     #[cfg(all(ml_world_presentation,not(ml_world_style_enhanced)))]
     info!("[ml-rebuild] World Style v1.2-Recomp");
     #[cfg(ml_world_style_enhanced)]
-    info!("[ml-rebuild] Rise Style Long Sword v0.9-Recomp motion fix 9 (native controls)");
+    info!("[ml-rebuild] Rise LS V1.2.0 standard native-fx Recomp");
     #[cfg(all(ml_animation_preview,not(ml_attachment_preview)))]
     info!("[ml-rebuild] build=body-preview-1 scope=animation_probe combat_ready=0");
     #[cfg(ml_attachment_preview)]
@@ -42,6 +42,9 @@ fn main(){
     settings::initialize();
     BASE.store(base,Ordering::Relaxed);
     forge::install_hook!(base,sample_pad);
+    #[cfg(ml_world_style_enhanced)]
+    info!("[ml-rebuild] Rise LS standard installed");
+    #[cfg(not(ml_world_style_enhanced))]
     info!("[ml-rebuild] installed independent World style");
 }
 

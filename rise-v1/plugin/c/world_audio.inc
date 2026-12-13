@@ -245,7 +245,7 @@ static void world_sacred_charge_audio(void *a,unsigned level)
         (sm,byte(a,0x111a)?13:12,world_sacred_sound_request,level-1,a,point,a);
     log_event("world_sacred_charge_audio",(u32)(uptr)a,level,level-1,(u32)world.sacred_frame);
 }
-static void world_rise_audio_tick(void *a)
+static void world_rise_audio_until(void *a,float frame)
 {
 #ifdef RISE_SE_TEMPERED_START
     rise_weapon_branch_audio(a);
@@ -321,10 +321,15 @@ static void world_rise_audio_tick(void *a)
                   cues[world_rise_audio.cursor].frame<rise_audio_start)++world_rise_audio.cursor;
         }
     }
-    float frame=real(a,FRAME);
     unsigned end=offsets[slot+1];
     while(world_rise_audio.cursor<end){
         const RiseSoundCue *cue=cues+world_rise_audio.cursor;
+        /* The travel Spirit route enters the already-drawn field clip.
+         * Use the normal jump's unsheathe cue at its first key, never the
+         * removed W18/W19 movement variants or an already-drawn jump. */
+        static const RiseSoundCue air_draw={1.f,2,1,2673006335u};
+        if(index&&cue->first==18&&action==42&&rise_air_spirit_field_motion(raw)&&
+           rise_travel_attack_owned(a))cue=&air_draw;
         if(!(frame>=cue->frame))break;
         ++world_rise_audio.cursor;
         unsigned r=world_rise_audio.rng;
@@ -353,6 +358,17 @@ static void world_rise_audio_tick(void *a)
             }
             *last=request;
         }
+        /* Keep WEL swings on Spirit branches. The debit owns its one EPV cue. */
+        if(u16(a,STATE)==16 &&
+           (motion==0x568||motion==0x56a||motion==0x56c||motion==0x57f||motion==0x529||
+            motion==0x582||motion==0x583||motion==WORLD_RECKONING_MOTION||
+            (raw>=0x560&&raw<=0x562)||motion==0x599||motion==0x59b||motion==0x59d||
+            action==20||action==21||action==WORLD_DIVIDING_ACTION||
+            (action==254&&(world.source==W_DIVIDING_LINK_STILL||world.source==W_DIVIDING_LINK_STEP||
+                           world.source==W_SPIRIT_UPPER_DIVIDING||world.source==W_SPIRIT_UPPER_DIVIDING_STEP))||
+            w_rise_air_landing(action,motion)) &&
+           (bank!=world_rise_audio_request||!((request>=10&&request<=13)||
+            request==23||request==27||request==28)))continue;
         unsigned playback_request=request;
         if(world.source==W_HARVEST && world.move==W_SILK && motion==0x510 && prop){
             /* Harvest-specific aliases retain the shared silk sounds on other moves. */
@@ -370,6 +386,22 @@ static void world_rise_audio_tick(void *a)
             (sm,byte(a,0x111a)?13:12,bank,playback_request,a,point,a);
         log_event("world_rise_audio",(u32)(uptr)a,cue->event,request,(motion<<16)|(unsigned)frame);
     }
+}
+static void world_rise_audio_tick(void *a)
+{
+    world_rise_audio_until(a,real(a,FRAME));
+}
+
+/* Contact can replace the airborne track before its first swing. Finish
+ * only through that key on the outgoing cursor, never on interruption. */
+static void rise_travel_swing_contact(void *a)
+{
+    if(!rise_travel_attack_owned(a))return;
+    unsigned raw=*(const uint16_t *)((uptr)a+MOTION);
+    float swing=raw==0x500+LS_FIELD_JUMP?6.f:
+        raw==0x500+LS_FIELD_SPIRIT_LOW?9.f:raw==0x500+LS_FIELD_SPIRIT_MID?7.f:
+        raw==0x500+LS_FIELD_SPIRIT_RED?6.f:0.f;
+    if(swing>0.f)world_rise_audio_until(a,swing);
 }
 #endif
 #if ML_WORLD_AUDIO_PROBE

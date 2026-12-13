@@ -142,34 +142,6 @@ void ml_ls_draw_overlay(unsigned visible)
     void *draw = igGetForegroundDrawList_Nil();
     void *font = igGetFont();
     if (view && view->size.y >= 100.f && draw && font) {
-        extern unsigned ml_harvest_outline(Word actor, const float (**points)[8]);
-        const float (*corners)[8];
-        unsigned color = ml_harvest_outline(ls_item_actor,&corners);
-        if (color) {
-            for (unsigned i=0;i<128;++i) {
-                const float *a=corners[i], *b=corners[(i+1)%128];
-                if (a[0]<-1.f || b[0]<-1.f) continue;
-                for(unsigned face=0;face<2;++face){
-                    Vec2 q[4];
-                    for (unsigned k=0;k<4;++k) {
-                        const float *xy=k<2?a:b;
-                        unsigned edge=4*face+((k==1 || k==2)?2:0);
-                        q[k]=(Vec2){view->pos.x+xy[edge]*view->size.x,view->pos.y+xy[edge+1]*view->size.y};
-                    }
-                    unsigned halo=(color&0xffffffu)|(((color>>24)/2)<<24);
-                    ImDrawList_AddTriangleFilled(draw,q[0],q[1],q[2],halo);
-                    ImDrawList_AddTriangleFilled(draw,q[0],q[2],q[3],halo);
-                    Vec2 core[4];
-                    for(unsigned j=0;j<4;++j){
-                        unsigned opposite=j^1u;
-                        core[j]=(Vec2){q[j].x*.70f+q[opposite].x*.30f,q[j].y*.70f+q[opposite].y*.30f};
-                    }
-                    unsigned bright=(color&0xff000000u)|((color&0xffffffu)==0xd79f2bu?0x00fff4d0u:0x009098ffu);
-                    ImDrawList_AddTriangleFilled(draw,core[0],core[1],core[2],bright);
-                    ImDrawList_AddTriangleFilled(draw,core[0],core[2],core[3],bright);
-                }
-            }
-        }
         draw_scroll_icon(draw,font,view);
     }
 }

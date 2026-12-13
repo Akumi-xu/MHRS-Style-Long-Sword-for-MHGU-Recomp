@@ -76,6 +76,7 @@ static void world_silk_follow_capture(void *a,void *target)
     const float *m=bone<0?0:world_raw_bone(target,(unsigned)bone);
     if(!m)return;
     silk_seen[ix]=(__typeof__(silk_seen[0])){a,target,world_attack_id,bind_generation};
+    if(kind==W_SAKURA_FIRST_SHELL||kind==W_SAKURA_SECOND_SHELL)std_blossom(a,kind);
     unsigned segment=0;
     for(unsigned i=8;i<WORLD_FOLLOW_CAPACITY&&segment<count;i++)if(!world_follow[i].live){
         WFollow *job=world_follow+i;

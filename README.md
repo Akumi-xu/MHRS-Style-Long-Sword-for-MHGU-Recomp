@@ -1,55 +1,37 @@
 # 崛起风格太刀 / Rise-Style Long Sword
 
-**V1.0 · v1.0.0-Recomp** · MHGU 1.4.0 · Recomp 0.21.7 · Forge 2.0.0
+[下载通用版 / Download ZIP](https://github.com/Akumi-xu/MHRS-Style-Long-Sword-for-MHGU-Recomp/releases/download/v1.2.0-Recomp/MHRS-Style-Long-Sword-v1.2.0-Recomp-Universal-Standard-Bilingual.zip) · [发布页 / Release](https://github.com/Akumi-xu/MHRS-Style-Long-Sword-for-MHGU-Recomp/releases/tag/v1.2.0-Recomp)
 
-[通用双语普通版 / Universal Bilingual Standard ZIP](https://github.com/Akumi-xu/MHRS-Style-Long-Sword-for-MHGU-Recomp/releases/download/v1.0.0-Recomp/MHRS-Style-Long-Sword-v1.0.0-Recomp-Universal-Standard-Bilingual.zip) · [演示 / Gameplay](https://www.bilibili.com/video/BV11zCBzGEN6/) · [发布页 / Release](https://github.com/Akumi-xu/MHRS-Style-Long-Sword-for-MHGU-Recomp/releases/tag/v1.0.0-Recomp)
+## 崛起风格太刀 · v1.2.0-Recomp
 
-## 中文
+**v1.2 采用自制特效，直接使用标准 Recomp 启动，无需修改或替换启动器。** Windows 和 Android 共用一个中英文安装包。
 
-给 MHGU 太刀追加「崛起风格」。在村庄道具箱进入「更改风格・狩技」后选择该风格。支持红蓝书替换技、大居合、小居合、神威居合、疾替、合气与铁虫丝技。共用设置可切换按键 HUD、原生与分离肩键模式，以及特殊纳刀和神威居合各自的四档纳刀速度。
+在《Monster Hunter Generations Ultimate》（MHGU）中为太刀新增崛起风格，支持替换技、朱苍两书和疾替。
+可使用见切斩、特殊纳刀、居合拔刀斩、居合拔刀气刃斩、神威居合、飞翔踢与气刃兜割、樱花铁虫气刃斩、刚气刃斩、水月架势和圆月。
+包含随刃色变化的刀光、蓝紫青色招式特效、招式音效和命中震屏。中英文界面随游戏文字语言切换。
 
-大小居合支持出刀转向，大居合刀身命中有镜头反馈。太刀招式有专属音效和手柄震动，普通斩中和弹刀使用 GU 原声。
+### 安装方法
+1. 使用 MHGU 1.4.0 和支持 Forge 的 Recomp。退出游戏，备份存档，移出旧版及其他修改太刀招式的插件。
+2. Windows 玩家将压缩包内的 romfs 文件夹解压到 Recomp 的 mods/MHGU_Rise_Longsword/ 下，确认目录为 mods/MHGU_Rise_Longsword/romfs/nativeNX/。  
+   Android 玩家在 Recomp 的「设置 → Android → Import mod (zip)」中导入整个 ZIP。
+3. 启用 MOD 并重启游戏。装备太刀，在装备箱的「更改风格・狩技」中选择「崛起风格」，按 A 设置替换技，用 L/R 切换朱苍两书。
 
-| 版本 | 动作与音效 | 视觉与启动 |
-| --- | --- | --- |
-| 普通版 | 共用同一套招式、输入、音效与震动 | 使用 Forge MOD 和 GU 引擎内特效，从现有 Recomp 入口启动。 |
-| 全特效版 | 同一套玩法与音效 | 增加宿主绘制的多层刀光、场景折射等效果，需要对应的定制 Recomp 宿主和场景资源。 |
+已在 Windows 的 MHGU 1.4.0、Recomp 0.22.2、Forge 2.0.0 下使用 23 个 NRO 测试。Android 本版尚未真机复测，联机未验证。卸载时退出游戏并停用或移出本 MOD。
 
-**安装与更新**
+## Rise-Style Long Sword · v1.2.0-Recomp
 
-1. 退出游戏，备份旧版并将其移出模组目录。一次启用一个太刀招式 MOD。
-2. Windows 将包内 `romfs/` 解压到 `mods/MHGU_Rise_Longsword/`。Android 在现有 Recomp 的「设置 → Android → Import mod (zip)」导入整个 ZIP。
-3. 重新启动，去道具箱选择崛起风格。卸载前先给太刀换回原生风格，退出后移除 MOD。Android 用 MOD 管理器移除。
+**v1.2 uses custom visual effects and runs on standard Recomp. No launcher changes or replacement required.** One bilingual ZIP covers Windows and Android.
 
-双语普通版跟随 GU 游戏内文本语言。英文替换技总览采用短标签，在选项和详情中显示全称。Windows 两版已用独立存档在 60 fps 核对菜单及保存。Retroid Pocket 5 已确认全特效版可启动、读取存档并加载插件。Android 普通版和跨分支转换暂无狩猎实测记录。
+Adds Rise Style for the Long Sword in Monster Hunter Generations Ultimate, including Switch Skills, red and blue scrolls, and Switch Skill Swap.
+Moves include Foresight Slash, Special Sheathe, Iai Slash, Iai Spirit Slash, Sacred Sheathe, Soaring Kick, Spirit Helm Breaker, Silkbind Sakura Slash, Tempered Spirit Blade, Serene Pose and Harvest Moon.
+Blade trails reflect your Spirit Level. Moves feature blue, violet and cyan effects, custom sounds and impact camera shake. The interface follows the game's Chinese or English text setting.
 
-[Windows 自建全特效](docs/full-effects-windows.md#中文) · [Android 自建全特效](docs/full-effects-android.md#中文) · [源码与构建](rise-v1/BUILD.md)
+### Installation
+1. Use MHGU 1.4.0 with a Forge-enabled version of Recomp. Close the game, back up your save and remove older versions and other Long Sword moveset plugins.
+2. On Windows, extract the romfs folder into mods/MHGU_Rise_Longsword/ under Recomp. The resulting path should be mods/MHGU_Rise_Longsword/romfs/nativeNX/.  
+   On Android, import the entire ZIP in Recomp via Settings → Android → Import mod (zip).
+3. Enable the mod and restart the game. Equip a Long Sword and choose Rise Style under Change Style/Hunter Arts at the Item Box. Press A to configure Switch Skills and L/R to switch between scrolls.
 
-**世界风格太刀已转交给我的朋友继续制作。** [世界风格太刀的新维护仓库](https://github.com/CDD0321/MHGU-WORLD-STYLE-LONG-SWORD)
+Tested on Windows with MHGU 1.4.0, Recomp 0.22.2, Forge 2.0.0 and 23 NRO plugins. Android device testing and multiplayer verification are pending for this release. To uninstall, close the game and disable or remove the mod.
 
-## English
-
-Adds **Rise Style** to Long Sword in MHGU. Select it from **Change Style / Hunter Arts** at the village item box. It includes Red and Blue Scroll switch skills, both Iai slashes, Sacred Sheathe, Switch Skill Swap, Redirection and Silkbind attacks. Shared settings control the button HUD, native or split shoulder buttons, and four independent sheathe speed levels for Special Sheathe and Sacred Sheathe.
-
-Both Iai slashes support directional steering at attack entry. Iai Spirit Slash gives camera feedback on blade contact. Long Sword moves have dedicated sound and controller rumble, with GU audio for ordinary hits and deflections.
-
-| Edition | Gameplay and audio | Effects and launch |
-| --- | --- | --- |
-| Standard | Shared moves, inputs, audio and rumble | Uses Forge and native GU effects through the existing Recomp launcher. |
-| Full effects | Same gameplay and audio | Adds host-rendered effects such as layered slash trails and scene refraction. Requires the matching custom Recomp host and scene assets. |
-
-**Install and update**
-
-1. Quit the game, back up the old version and move it out of the mods folder. Enable one Long Sword moveset mod at a time.
-2. On Windows, put the `romfs/` folder in `mods/MHGU_Rise_Longsword/`. On Android, open **Settings → Android → Import mod (zip)** in your existing Recomp app and import the entire ZIP.
-3. Restart and select Rise Style at the item box. Before uninstalling, switch the Long Sword back to a native style, quit and remove the mod. Use the mod manager on Android.
-
-MOD text follows GU's in-game text language. The English overview uses short labels and retains full names in the picker and description. Both Windows editions were tested at 60 fps with copied saves. Full-effects startup, save mounting and plugin loading were checked on Retroid Pocket 5. The standard Android ZIP and cross-branch ports have yet to be tested in a hunt.
-
-[Build full effects on Windows](docs/full-effects-windows.md#english) · [Build full effects for Android](docs/full-effects-android.md#english) · [Source and build notes](rise-v1/BUILD.md)
-
-**World-Style Long Sword has been handed over to my friend for continued development.** [Current World-Style Long Sword repository](https://github.com/CDD0321/MHGU-WORLD-STYLE-LONG-SWORD)
-
-## Credits
-
-本项目基于 MHGU Recomp 与 Forge，代码和验证流程有 Codex 协助。 / This project builds on MHGU Recomp and Forge. Codex assisted with code and verification.
+[源码与构建 / Source and build](rise-v1/BUILD.md) · [GameBanana](https://gamebanana.com/mods/753541) · [早期演示 / Earlier gameplay](https://www.bilibili.com/video/BV11zCBzGEN6/)

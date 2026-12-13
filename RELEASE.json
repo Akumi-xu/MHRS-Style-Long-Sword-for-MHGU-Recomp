@@ -1,28 +1,19 @@
 {
-  "version": "v1.0.0-Recomp",
+  "version": "v1.2.0-Recomp",
   "game": "MHGU 1.4.0",
-  "recomp": "0.21.7",
+  "recomp": "0.22.2",
   "forge": "2.0.0",
-  "build": "Universal bilingual standard: Switch Skill menu, Iai roll direction and Harvest Moon audio",
-  "edition": "standard effects",
+  "edition": "Universal bilingual standard with custom effects",
   "assets": {
     "Universal": {
       "platforms": [
         "Windows",
         "Android"
       ],
-      "name": "MHRS-Style-Long-Sword-v1.0.0-Recomp-Universal-Standard-Bilingual.zip",
-      "bytes": 29095634,
-      "sha256": "060bf0eb3ea7fa511450f5dc00de5fdc900b1a98bee2a1ff02bb2904c2ee22ef"
+      "name": "MHRS-Style-Long-Sword-v1.2.0-Recomp-Universal-Standard-Bilingual.zip",
+      "bytes": 20469645,
+      "sha256": "47da76d2ab4620e8f6a2c1079b5c539eed16747ddf21ee3f78637cd8454a47f0",
+      "url": "https://github.com/Akumi-xu/MHRS-Style-Long-Sword-for-MHGU-Recomp/releases/download/v1.2.0-Recomp/MHRS-Style-Long-Sword-v1.2.0-Recomp-Universal-Standard-Bilingual.zip"
     }
-  },
-  "full_effects_build_inputs": {
-    "name": "MHRS-Style-Long-Sword-v1.0.0-Recomp-FullEffects-BuildInputs.zip",
-    "bytes": 4170286,
-    "sha256": "f85fc1965b8fd025ab464e8537139fad2850134c742d0c1cdd3fb1eb25c3f4b8",
-    "contents": [
-      "full-effects Forge NRO",
-      "paired native effects ARC"
-    ]
   }
 }

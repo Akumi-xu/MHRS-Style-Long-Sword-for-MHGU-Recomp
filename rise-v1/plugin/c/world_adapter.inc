@@ -4,7 +4,7 @@ static WState world;
 #if ML_WORLD_STYLE_ENHANCED
 #include "world_wire.inc"
 #include "rise_pad.inc"
-#include "world_harvest_outline.inc"
+
 static float world_sin(unsigned);
 static unsigned world_settings_active;
 static void world_refresh_settings(void *a)
@@ -241,6 +241,7 @@ static unsigned rise_normal_sheathe(void *a,unsigned motion)
 }
 #endif
 static void (*world_original_timers)(void *);
+static void std_follow_reaction(void *);
 static void world_timers(void *a)
 {
     unsigned keep_gauge=local_guild(a)&&(int16_t)u16(a,HP)>0;
@@ -250,6 +251,7 @@ static void world_timers(void *a)
     if(keep_gauge)set_real(a,0x3328,6000.f);
     world_original_timers(a);
     if(keep_gauge)set_real(a,0x3328,decay);
+    if(u16(a,STATE)==64)std_follow_reaction(a);
 }
 static int world_hit=-1;
 static unsigned world_attack_id,world_attack_actor,world_attack_owned,world_contact_seen;
@@ -268,17 +270,45 @@ static float __attribute__((pcs("aapcs-vfp"))) world_attack_scale(void *collider
 }
 static u32 (*world_original_damage)(void *);
 static u32 (*world_original_hp)(void *,int,void *,u32);
-static float world_armor;
-static unsigned world_damage_depth;
-#if ML_WORLD_STYLE_ENHANCED
 static unsigned world_rise_damage_rate,world_impact_armor_depth;
-static unsigned world_sacred_release_rate(void)
+
+/* LongSword.motfsm2.43: ActStatus tags 60A1358B and 3B6D77F0.
+ * DamageReduce is independent: uncharged MOT170 has only light resistance. */
+enum RiseResistance { RISE_NORMAL, RISE_LIGHT, RISE_HEAVY };
+static enum RiseResistance rise_resistance(unsigned move, unsigned source,
+                                          float frame, unsigned success, unsigned charge)
 {
-    if(world.move!=W_SACRED)return 0;
-    if(world.source==W_SACRED_RELEASE)return 30;
-    return world.source==W_SACRED_FINISH||world.source==W_SACRED_FINAL?50:0;
+    if(!(frame>=0))return RISE_NORMAL;
+    switch(move){
+    case W_SHEATHE: case W_SMALL: case W_BIG:
+        return RISE_LIGHT;
+    case W_FORESIGHT:
+        /* The success child carries through the F48 transition to 147_end. */
+        return success && frame<150 ? RISE_HEAVY : RISE_LIGHT;
+    case W_SACRED:
+        switch(source){
+        case W_SACRED_MANUAL:
+            return success && frame>=WORLD_SACRED_PARRY ? RISE_HEAVY : RISE_LIGHT;
+        case W_SACRED_AUTO: case W_SACRED_FINISH: case W_SACRED_FINAL:
+            return RISE_HEAVY;
+        case W_SACRED_RELEASE:
+            return charge ? RISE_HEAVY : RISE_LIGHT;
+        case W_SACRED_CLOSE: case W_SACRED_CHARGE: case W_SACRED_CHARGE_LOOP:
+            return RISE_LIGHT;
+        default:
+            return w_sacred_is_step(source) ? RISE_LIGHT : RISE_NORMAL;
+        }
+    default:
+        return RISE_NORMAL;
+    }
 }
-#endif
+
+static unsigned rise_sacred_reduction(unsigned source, float frame)
+{
+    if(!(frame>=0 && frame<999))return 0;
+    if(source==W_SACRED_RELEASE)return 30;
+    return source==W_SACRED_FINISH || source==W_SACRED_FINAL ? 50 : 0;
+}
 static unsigned world_super_depth;
 static u32 (*world_original_flinch_resist)(void *);
 static u32 world_flinch_resist(void *a)
@@ -310,14 +340,9 @@ static u32 world_hp(void *a,int damage,void *result,u32 flags)
     int original=damage;unsigned before=u16(a,HP);
     /* Native2F0C9C receives a signed HP delta: its callers pass -damage.
      * Keep healing untouched and retain at least one point of real damage. */
-    if(world_damage_depth&&a==(void *)(uptr)world.actor&&damage<0){
-#if ML_WORLD_STYLE_ENHANCED
-        if(world_rise_damage_rate){
-            damage=damage*(100-(int)world_rise_damage_rate)/100;
-            if(!damage)damage=-1;
-        }else
-#endif
-        damage=damage<-1?damage/2:-1;
+    if(world_rise_damage_rate && a==(void *)(uptr)world.actor && damage<0){
+        damage=damage*(100-(int)world_rise_damage_rate)/100;
+        if(!damage)damage=-1;
     }
     u32 value=world_original_hp(a,damage,result,flags);
     if(a==(void *)(uptr)world.actor&&original<0)
@@ -334,29 +359,29 @@ static u32 world_damage(void *a)
     unsigned super=0,rise_rate=0,impact_armor=0;
     if(eligible&&world.move&&world_bound&&u16(a,STATE)==16&&
        u16(a,ACTION)==w_action(world.move)&&u16(a,MOTION)==0x500+world.slot){
-        float f=real(a,FRAME);const WEvent *e=w_event(world.source,f);
-        /* Original PlMotionCommon::mFlag bit25 feeds player+8948 bit22.
-         * Read the animation key at contact so recovery loses armor on time. */
-        super=world.move!=W_GROUND&&e&&(e->common&0x02000000u);
-        unsigned iai=(world.move==W_SMALL||world.move==W_BIG)&&e&&(e->common&0x04000000u);
-        unsigned foresight=world.move==W_FORESIGHT&&world.foresight_gauge&&f>=0&&f<45;
+        float f=real(a,FRAME);
 #if ML_WORLD_STYLE_ENHANCED
-        if(world.move==W_SMALL){iai=0;super=0;}
-        if(world.move==W_BIG){
-            /* Bank 100 MOT155 SeeThroughAttack uses the actual incoming hit. */
-            iai=f>=0&&f<18;
-            super=0;
-            if(iai)world_counter_accept(a,type);
-        }
-        if(world.move==W_FORESIGHT){
-            foresight=world.foresight_gauge&&f>=0&&f<40;
-            if(foresight)world_counter_accept(a,type);
-        }
-#endif
-        if(iai||foresight){
+        /* Use the same Sunbreak window for body contacts and damage packets.
+         * World motion flags also cover parts of sheathing and recovery. */
+        if(rise_longsword_parry(a)){
+            world_counter_accept(a,type);
             *(unsigned char *)((uptr)a+0x31e0)=0;
+            return world_original_damage(a);
         }
-#if ML_WORLD_STYLE_ENHANCED
+        unsigned success=world_counter_seen || world.counter_success;
+        enum RiseResistance resistance=rise_resistance(world.move,world.source,f,success,world.sacred_charge);
+        super=resistance!=RISE_NORMAL;
+        impact_armor=resistance==RISE_HEAVY;
+        /* Keep existing animation resistance on unrelated legacy carriers. */
+        if(world.move>=W_THRUST && world.move<=W_LAND){
+            const WEvent *event=w_event(world.source,f);
+            super=event && (event->common&0x02000000u);
+        }
+        if(rise_kick_air_phase(world.move,world.source) && world_air_owner(a) &&
+           byte(a,0x2505)==2 && real(a,0x44)>real(a,0x10f0)+.05f){
+            impact_armor=super=1;
+            rise_rate=30;
+        }
         if(world.move==W_SILK && f>=0 && ((world.source==W_TEMPERED&&f<WORLD_TEMPERED_PARRY_END)||
            (world.source==W_SERENE_WAIT&&f<180))){
             if(!world_counter_seen){
@@ -394,8 +419,7 @@ static u32 world_damage(void *a)
                 *(unsigned char *)((uptr)a+0x31e0)=0;
                 return world_original_damage(a);
             }
-            rise_rate=world_sacred_release_rate();
-            super=!!rise_rate;
+            rise_rate=rise_sacred_reduction(world.source,f);
         }
 #endif
     }
@@ -407,19 +431,15 @@ static u32 world_damage(void *a)
                   (u32)(real(a,FRAME)*1000),type);
     }
 #endif
-    unsigned armored=eligible&&(world_armor>0||rise_rate);
-    /* Native collision37694c adds attack+56 to the pending signed halfword
-     *3226. Damage2f38f8 feeds it to2f42d0 (KO accumulator2898, threshold50).
-     * World PLP Hyper_Armor_Stun_Damage_Rate is0. Suppress only this packet;
-     * do not clear existing KO buildup, its decay clock, or other statuses. */
+    /* Light resistance and hyper armor both retain native stun buildup. */
     unsigned incoming_stun=u16(a,0x3226),stun_before=word(a,0x2898);
-    if((armored||super)&&(!impact_armor||world_armor>0))*(uint16_t *)((uptr)a+0x3226)=0;
+    if(super && !impact_armor && world.move>=W_THRUST && world.move<=W_LAND)
+        *(uint16_t *)((uptr)a+0x3226)=0;
     if(super)log_event("world_super_hit",(u32)(uptr)a,world.source,(u32)real(a,FRAME),type);
     world_super_depth+=super;
-    world_damage_depth+=armored;
 #if ML_WORLD_STYLE_ENHANCED
     unsigned previous_rise_rate=world_rise_damage_rate;
-    if(rise_rate)world_rise_damage_rate=rise_rate;
+    world_rise_damage_rate=rise_rate;
     world_impact_armor_depth+=impact_armor;
 #endif
     u32 result=world_original_damage(a);
@@ -427,10 +447,9 @@ static u32 world_damage(void *a)
     world_impact_armor_depth-=impact_armor;
     world_rise_damage_rate=previous_rise_rate;
 #endif
-    world_damage_depth-=armored;
     world_super_depth-=super;
     if(eligible&&incoming_stun)
-        log_event("world_stun",(u32)(uptr)a,incoming_stun|(armored<<16)|(super<<17),stun_before,word(a,0x2898));
+        log_event("world_stun",(u32)(uptr)a,incoming_stun|(impact_armor<<16)|(super<<17),stun_before,word(a,0x2898));
     return result;
 }
 static void world_close_hit(void *a)
@@ -460,6 +479,9 @@ static void world_sfx_emit(void *,const float *,unsigned);
 static void rise_contact_audio(void *,const float *,unsigned,unsigned);
 #endif
 #endif
+static void std_blossom(void *,unsigned);
+static void std_hit(void *,const float *,unsigned);
+static void std_helm_hit(void *,const float *,unsigned,unsigned);
 #include "world_follow.inc"
 #include "world_camera.inc"
 #if ML_WORLD_STYLE_ENHANCED
@@ -514,6 +536,7 @@ static void rise_sacred_step_dust(void *a)
 #include "world_audio.inc"
 #if ML_WORLD_PRESENTATION
 #include "world_simple_fx.inc"
+#include "std_effects.inc"
 #else
 #include "world_effects.inc"
 #endif
@@ -839,6 +862,7 @@ static void world_commit(void *a,WDecision d)
             w_sacred_is_step(world.source))&&d.rank_delta<0){
             rise_pad_play(a,14,PAD_CHARGE);
             world_sacred_charge_audio(a,world.sacred_charge);
+            sacred_body_paid(a,world.sacred_charge);
         }
 #endif
     }
@@ -886,9 +910,10 @@ static void world_commit(void *a,WDecision d)
     /* Capture before the new heading affects the outgoing mount poses. */
     const unsigned ground_sheathe_entry=from==0x52e||from==0x524||
         (from==0x527&&d.move==W_SHEATHE);
-    defer_heading=d.kind==W_ENTER&&(air_landing||ground_sheathe_entry)&&(d.move==W_SHEATHE||d.move==W_SACRED);
+    const unsigned iai_sheathe=rise_iai_spirit_motion(from)&&u16(a,ACTION)==w_action(W_BIG);
+    defer_heading=d.kind==W_ENTER&&(air_landing||ground_sheathe_entry||iai_sheathe)&&(d.move==W_SHEATHE||d.move==W_SACRED);
     if(d.kind==W_ENTER&&(d.move==W_SHEATHE||d.move==W_SACRED)&&
-       (air_landing||from==0x500+w_clip(140)->slot))
+       (air_landing||iai_sheathe||from==0x500+w_clip(140)->slot))
         rise_capture_mount(a,0x500+d.slot,1,d.start,d.blend);
     if(defer_heading&&ground_sheathe_entry){
         defer_heading=2;
@@ -1126,9 +1151,8 @@ static unsigned world_request(void *a,unsigned state,unsigned action,unsigned fl
              * sleep, paralysis and other status reactions. Keep them live. */
             if(word(a,0x2898)<50&&!word(a,0x28a4)&&!word(a,0x28ac)&&
                !word(a,0x2940)&&!word(a,0x2924))return 1;
-        }else if(world_damage_depth&&world_rise_damage_rate)return 1;
+        }
 #endif
-        if(world_damage_depth&&world_armor>0)return 1;
     }
 #if ML_WORLD_INPUT_VM
     unsigned attack=state==16&&w_guild_attack(action);
@@ -1386,7 +1410,10 @@ static unsigned world_bind_pending(void *a,unsigned magnitude)
             if(ml_ls_evade_step_pose((u32)(uptr)a,0x500+world.slot,world_entry_start,8.f,1))blend=0;
         }else {
             put(a,HEADING,world.heading);put(a,TARGET,world.heading);
-            if(ml_ls_evade_step_pose((u32)(uptr)a,0x500+world.slot,world_entry_start,8.f,0))blend=0;
+            if(rise_iai_spirit_motion(u16(a,MOTION))){
+                if(ml_ls_iai_idle_pose((u32)(uptr)a,0x500+world.slot,world_entry_start,
+                    world_sin(world.heading),world_sin(world.heading+16384)))blend=0;
+            }else if(ml_ls_evade_step_pose((u32)(uptr)a,0x500+world.slot,world_entry_start,8.f,0))blend=0;
         }
 #else
         put(a,HEADING,world.heading);put(a,TARGET,world.heading);
@@ -1435,6 +1462,7 @@ static unsigned world_bind_pending(void *a,unsigned magnitude)
         if(world.swap_page&&w_swap_is_start(world.source))rise_swap_audio_begin(a);
 #endif
         unsigned automatic=world_redirection_actor==a && world.source==W_SWAP_EVADE_BACK;
+        if(sv.actor==a){sv.page=world.swap_page;sv.aiki=automatic?15:0;}
         world_redirection_actor=0;
         if(world_scroll_apply(a,world.swap_page)&&RISE_LS_COMMON_AUDIO)world_scroll_finish_voice(a,0);
         world.swap_page=0;
@@ -1466,7 +1494,7 @@ static unsigned world_bind_pending(void *a,unsigned magnitude)
 #if ML_WORLD_STYLE_ENHANCED
     rise_sacred_dust_emitted=0;
 #endif
-    world_fx_begin(a);
+    world_fx_begin(a);std_begin(a);
     world_detector_begin(a);
     log_event("world_bound",(u32)(uptr)a,world.move,u16(a,MOTION),word(a,0x1c));
     if(world.move==W_GROUND)log_event("world_ground_phase",(u32)(uptr)a,world.source,
@@ -1745,10 +1773,12 @@ static unsigned world_moving_sheathe_step(void *a,const MLObservation *b)
     return 1;
 }
 #endif
+#include "std_follow_clock.inc"
 static unsigned world_update(void *a,const MLObservation *b)
 {
 #if ML_WORLD_PRESENTATION && ML_WORLD_STYLE_ENHANCED
     rise_pad_motion_tick(a);
+    shake_frame(a);
     world_rise_audio_tick(a);
 #ifdef RISE_SE_TEMPERED_START
     rise_swap_audio_tick(a,b);
@@ -1786,13 +1816,13 @@ static unsigned world_update(void *a,const MLObservation *b)
 #if ML_WORLD_STYLE_ENHANCED
     rise_sacred_step_dust(a);
 #endif
-    world_fx_tick(a);
+    world_fx_tick(a);std_tick(a);
     WObservation o={.base=*b,.state=u16(a,STATE),.previous_weapon_action=u16(a,0x250c),.drawn=byte(a,DRAWN)&1,
         .alive=(int16_t)u16(a,HP)>0,.grounded=!(word(a,AIR)&0x400),
         .rank=((unsigned (*)(void *))(main_base+0x119ed80))(a),.resources_ready=world_ready(a)};
 #if ML_WORLD_STYLE_ENHANCED
     world_wire_tick(a,b->simulation_delta);
-    harvest_outline_color=harvest_sample_outline(a);
+
     o.air_spirit_landing=rise_air_spirit_landing(a);
     if(world_back_roll_actor==a)o.base.heading=u16(a,HEADING);
     o.scroll_redirection=world_redirection_actor==a && world_redirection_generation==bind_generation &&
@@ -1838,7 +1868,7 @@ static unsigned world_update(void *a,const MLObservation *b)
         log_event("world_contact",(u32)(uptr)a,world.source,word(a,0x30d0),word(a,0x30cc));}
     if(world.actor!=(u32)(uptr)a||world.epoch!=o.base.epoch){
         world_normal_gauge_tenths=0;
-        world_physics_end(a);world_cleanup(a,0);world_regen=world_helm_regen=world_regen_fraction=world_armor=0;
+        world_physics_end(a);world_cleanup(a,0);world_regen=world_helm_regen=world_regen_fraction=0;
         world_follow_clear();
     }
     if(world_last_sample!=sample_sequence){
@@ -1857,8 +1887,7 @@ static unsigned world_update(void *a,const MLObservation *b)
             }
 #endif
             world_detector_tick(a,dt);
-            if(o.alive&&o.resources_ready)world_follow_tick(a,dt);
-            if(world_armor>0)world_armor-=dt;
+            if(o.alive&&o.resources_ready)std_follow_once(a,dt);
             if(world_regen>0||world_helm_regen>0){
                 /* World capture: consecutive gauge pulses are 61 simulation frames apart. */
                 world_regen_hud_frame+=o.base.simulation_delta;
@@ -1880,7 +1909,7 @@ static unsigned world_update(void *a,const MLObservation *b)
                     }}
             }else world_regen_hud_frame=0;
         }
-        if(!o.alive||!o.resources_ready){world_normal_gauge_tenths=0;world_regen=world_helm_regen=world_armor=0;world_follow_clear();}
+        if(!o.alive||!o.resources_ready){world_normal_gauge_tenths=0;world_regen=world_helm_regen=0;world_follow_clear();}
     }
     if(world_bind_pending(a,o.base.magnitude))o.base=observe(a,1);
 #if ML_WORLD_STYLE_ENHANCED
@@ -2052,7 +2081,7 @@ static unsigned world_update(void *a,const MLObservation *b)
         /* MOT154 has two independent blade requests. MOT147 uses the same
          * blade on either result, then the successful contact pays the gauge. */
         if(world.move==W_BIG){
-            /* MOT155 success and failure share the same motion clock. */
+            std_iai_path(a,frame);
             int hit=frame>=18 && frame<34 ? (world.counter_success||world_counter_seen ? 87 : 86) : -1;
             world_hit_tick(a,&(WEvent){.hit=hit});
         }else if(world.move==W_SMALL || world.move==W_FORESIGHT){
@@ -2091,14 +2120,8 @@ static unsigned world_update(void *a,const MLObservation *b)
         d.kind==W_IDLE||d.kind==W_PUT_AWAY;
 }
 #include "world_damage_compat.h"
-static unsigned world_install(void)
+static unsigned world_preflight(void)
 {
-#if ML_WORLD_FX_PROBE
-    if(!world_fx_install())return 0;
-#endif
-#if (ML_WORLD_AUDIO_PROBE || ML_WORLD_PRESENTATION) && WORLD_AUDIO_WEAPON
-    if(!world_audio_install())return 0;
-#endif
     const u32 entries[][3]={
 #if ML_WORLD_INPUT_VM
         {0x2e9d54,0xe92d4ff0u,0xe28db01cu},
@@ -2131,7 +2154,7 @@ static unsigned world_install(void)
         const u32 *detour=entry[0]==0xe51ff004u&&entry[1]&&!(entry[1]&3)?(const u32 *)(uptr)entry[1]:0;
         unsigned valid=entries[i][0]==0x2ee508?world_player_damage_entry_matches(entry,detour):
             entries[i][0]==0x2e846c?world_floor_entry_matches(entry,detour):
-            entry[0]==entries[i][1]&&entry[1]==entries[i][2];
+            (entry[0]==entries[i][1]&&entry[1]==entries[i][2]) || rise_shared_entry(main_base,entries[i][0]);
         if(!valid){
             log_event("world_entry_refused",entries[i][0],entry[0],entry[1],entries[i][1]);
             return 0;
@@ -2142,6 +2165,16 @@ static unsigned world_install(void)
     if(!world_damage_entry_matches(monster_entry,monster_detour)){
         log_event("world_entry_refused",0x170968,monster_entry[0],monster_entry[1],0xe92d41f0u);return 0;
     }
+    return 1;
+}
+static unsigned world_install(void)
+{
+#if ML_WORLD_FX_PROBE
+    if(!world_fx_install())return 0;
+#endif
+#if (ML_WORLD_AUDIO_PROBE || ML_WORLD_PRESENTATION) && WORLD_AUDIO_WEAPON
+    if(!world_audio_install())return 0;
+#endif
 #if ML_WORLD_STYLE_ENHANCED
     forge_hook_create((void *)(main_base+0x24e54),(void *)world_sacred_camera_update,
         (void **)&world_original_sacred_camera_update);

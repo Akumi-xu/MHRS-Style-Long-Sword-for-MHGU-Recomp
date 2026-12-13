@@ -79,8 +79,6 @@ static void world_counter_accept(void *a,unsigned type)
     if(!ML_WORLD_STYLE_ENHANCED && (world.move==W_BIG || (world.move==W_FORESIGHT && world.foresight_gauge)))
         world_audio_epv(a,25510,(const float *)((uptr)a+0x40));
 #endif
-    float duration=world.move==W_FORESIGHT?1.0f:2.0f;
-    if((!ML_WORLD_STYLE_ENHANCED||(world.move!=W_BIG&&world.move!=W_FORESIGHT))&&world_armor<duration)world_armor=duration;
     log_event("world_counter",(u32)(uptr)a,world.source,(u32)real(a,FRAME),type);
     ((void (*)(void *,u32,uptr,u32))(main_base+0x282624))(a,9,(uptr)a+0x2550,1);
 }
@@ -160,19 +158,21 @@ static void world_detect_attack(void *manager,void *attack,void *a)
         }
     }
 }
+static void *std_shape_manager;
 static u32 world_attack_shapes(void *manager)
 {
 #if ML_WORLD_STYLE_ENHANCED && ML_WORLD_INPUT_VM
     rise_air_spirit_carry_shapes();
 #endif
     u32 result=world_original_attack_shapes(manager);
+    std_shape_manager=manager;
 #if ML_WORLD_HELM_TRACE
     world_helm_trace_shapes(manager);
 #endif
     void *a=(void *)(uptr)world.actor;
     if(!a||!world.move||!world_bound||world_counter_seen)return result;
 #if ML_WORLD_STYLE_ENHANCED
-    if(world.move!=W_SACRED||!world_sacred_counter_open(a))return result;
+    if(!world_sacred_counter_open(a))return result;
 #endif
     /* Native16b15c performs damage-packet and previous-attack-ID filtering
      * before16bb38. Counter shells must not inherit those body-only filters.

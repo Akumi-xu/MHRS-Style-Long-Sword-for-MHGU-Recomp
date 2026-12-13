@@ -61,14 +61,17 @@ static void world_sacred_camera_apply(void *camera)
     world_sacred_camera.applied=world_sacred_camera.seen=1;
 }
 
+#include "std_kick_camera.inc"
+#include "std_shake.inc"
 static void world_sacred_camera_update(void *camera)
 {
-    if(!world_sacred_camera.actor){world_original_sacred_camera_update(camera);return;}
+    if(!world_sacred_camera.actor){world_original_sacred_camera_update(camera);std_kick_camera(camera);shake_camera(camera);return;}
     world_sacred_camera.scope=camera;
     world_sacred_camera.applied=0;
     world_original_sacred_camera_update(camera);
     if(world_sacred_camera.applied)set_real(camera,0x998,world_sacred_camera.original_depth);
     world_sacred_camera.scope=0;
+    std_kick_camera(camera);shake_camera(camera);
 }
 #endif
 

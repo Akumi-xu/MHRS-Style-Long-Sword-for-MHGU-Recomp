@@ -48,9 +48,6 @@ static void ls_item_roll(Word actor, uint16_t heading)
 #define blade_sheathe_action(actor) (2u + (FIELD(uint16_t, actor, STICK_MAGNITUDE) >= 50))
 #define scroll_idle ls_item_idle
 
-static bool wall_crest_active(Word);
-static bool wall_loop_active(Word);
-static Word evaluate_wall_crest_pose(Call,Word,Word,Word,Word);
 extern unsigned ml_ls_common_bug(Word);
 extern void ml_ls_common_spend(Word, unsigned, unsigned);
 extern unsigned ml_ls_common_swap(Word);

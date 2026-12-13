@@ -343,12 +343,19 @@ static Word evaluate_field_root(Word actor, Word b, Word c, Word d)
             return original_field_root(actor, b, c, d);
         }
     }
+    /* The idle carrier suppresses the first two translations. Release only
+       the bound start, with the same native root evaluator used for drawn movement. */
+    float elapsed=FIELD(float,actor,FIELD_DRAW_FRAME)-field_gait.idle_first;
+    if(elapsed>3.05f || (elapsed>=0.f && !(FIELD(Word,actor,0x4bc)&1u)))
+        field_gait.idle_start=false;
+    bool starting=field_gait.idle_start && elapsed>=0.f && FIELD(uint16_t,actor,STICK_MAGNITUDE)>=FIELD_STICK_MIN &&
+        !(FIELD(uint8_t,actor,DRAWN)&1) && combat_active(actor);
     struct FieldTrackBlend start;
     bool turning = field_start_mix(actor, &start);
     float side = 2.f * field_slope.rate - 1.f;
     if ((!turning && (actor != field_slope.actor || !field_run_loop_bound(actor) ||
             (side == 0.f && field_slope.root_side == 0.f))) || !combat_active(actor))
-        return original_field_root(actor, b, c, d);
+        return starting ? apply_starting_root(actor,b,c,d) : original_field_root(actor,b,c,d);
     unsigned end = turning ? start.end : FIELD_SLOPE_ROOT_CYCLE;
     Word expected = turning ? start.bound : field_slope_track_table(field_actor_bank(actor), field_gait.alias);
     struct FieldTrackCursor *cursor = (struct FieldTrackCursor *)(uintptr_t)(actor + FIELD_ROOT_CURSOR);
@@ -419,7 +426,7 @@ static Word evaluate_field_root(Word actor, Word b, Word c, Word d)
         field_slope.root_frame = FIELD(float, actor, FIELD_DRAW_FRAME);
         field_slope.root_side = side;
     }
-    Word result = original_field_root(actor, b, c, d);
+    Word result = starting ? apply_starting_root(actor,b,c,d) : original_field_root(actor,b,c,d);
     *cursor = saved;
     return result;
 }

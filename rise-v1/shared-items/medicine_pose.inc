@@ -169,10 +169,6 @@ static void build_drink_pose(Word actor, struct FieldSlopeRow rows[DRINK_POSE_TR
     }
 }
 
-#if !defined(RISE_LS_ITEMS) && !defined(RISE_ITEMS_STANDALONE)
-static bool wall_crest_active(Word actor);
-static Word evaluate_wall_crest_pose(Call native, Word actor, Word b, Word c, Word d);
-#endif
 
 enum {
     DRINK_JOINT_COUNT = DRINK_POSE_TRACKS - 1,
@@ -237,12 +233,6 @@ static float drink_boundary_weight(Word actor, Word bank, unsigned area, bool dr
 
 static Word evaluate_drink_pose(Call native, Word actor, Word b, Word c, Word d)
 {
-#if !defined(RISE_LS_ITEMS) && !defined(RISE_ITEMS_STANDALONE)
-    if (wall_crest_active(actor)) {
-        if (actor == drink_boundary.actor) drink_boundary.actor = 0;
-        return evaluate_wall_crest_pose(native, actor, b, c, d);
-    }
-#endif
     if (!actor || (actor != medicine.actor && actor != drink_boundary.actor))
         return evaluate_field_pose(native, actor, b, c, d);
     unsigned area = FIELD(uint8_t, actor, ROLL_AREA);

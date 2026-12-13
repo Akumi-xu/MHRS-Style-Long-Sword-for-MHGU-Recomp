@@ -14,6 +14,8 @@ enum {
 static struct {
     Word actor, entering;
     unsigned source, alias, entry_action, entry_blend;
+    bool idle_start;
+    float idle_first;
     const struct RootTurnTrack *turn;
     uint16_t origin;
     float entry_frame, stride_frame, turn_remainder;
@@ -247,6 +249,17 @@ static void bind_field_gait(Word actor, Word *motion, Word *flags, float *blend,
     }
     if (!source || !contains_motion_set(actor, &source, 1)) return;
     unsigned alias = private_motion_slot(actor, source);
+    unsigned old_clip = FIELD(uint16_t, actor, MAIN_MOTION);
+    field_gait.idle_start = (old_clip==63 || old_clip==65) && !previous &&
+        (action<=FIELD_DASH_ACTION || action==FIELD_LIGHT_WALK_ACTION) &&
+        (field_start_family(source)<4 || field_gait_loop(source));
+    if (field_gait.idle_start) {
+        int angle = (int16_t)(input_heading(actor)-FIELD(uint16_t, actor, HEADING));
+        if (action==FIELD_RUN_ACTION && source==FIELD_RUN_START &&
+            angle>-4096 && angle<4096) first=4.f;
+        if (mix>6) mix=6;
+    }
+    field_gait.idle_first=first;
     field_gait.actor = actor;
     field_gait.source = source;
     field_gait.alias = alias;

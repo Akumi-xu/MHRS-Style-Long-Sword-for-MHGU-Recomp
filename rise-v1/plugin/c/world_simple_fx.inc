@@ -140,7 +140,11 @@ static void world_fx_tick(void *a)
         if(!(flags&1))return;
         unsigned n=word(world_sfx_archive,0x68);void **objects=*(void ***)((uptr)world_sfx_archive+0x64);
 #if ML_WORLD_STYLE_ENHANCED
-        if(n!=4||!objects)return; /* PEL, slash EFX, atlas TEX and UVS. */
+        if(n&&n!=4){
+            log_event("standard_landing_bank_skipped",n,4,0,0);
+            world_sfx_failed=1;return;
+        }
+        if(!n||!objects)return; /* PEL, slash EFX, atlas TEX and UVS. */
 #else
         if(n!=WORLD_SIMPLE_FX_COUNT||!objects)return;
 #endif
@@ -149,6 +153,7 @@ static void world_fx_tick(void *a)
             if(!objects[i])return;unsigned child=byte(objects[i],0x50);
             if(child&0x50){world_sfx_failed=1;log_event("world_simple_fx_failed",(u32)(uptr)a,child,i,0);return;}
             if(!(child&1))return;
+#if !ML_WORLD_STYLE_ENHANCED
             if(world_resource_path((char *)objects[i]+8,"effect/world/iai_line_e11_0"))world_counter_core[0]=objects[i];
             if(world_resource_path((char *)objects[i]+8,"effect/world/iai_line_e10_0"))world_counter_core[1]=objects[i];
             if(world_resource_path((char *)objects[i]+8,"effect/world/iai_line_e10_rank3"))world_counter_core[2]=objects[i];
@@ -160,6 +165,7 @@ static void world_fx_tick(void *a)
             if(world_resource_path((char *)objects[i]+8,"effect/world/tf_3d05"))world_foresight_resources[1]=objects[i];
             if(world_resource_path((char *)objects[i]+8,"effect/world/tf_3d06"))world_foresight_resources[2]=objects[i];
             if(world_resource_path((char *)objects[i]+8,"effect/world/iai_line_blade_white"))world_white_resource=objects[i];
+#endif
             const char *pel_path=ML_WORLD_STYLE_ENHANCED
                 ?"effect/pel/pl/rise_ls_helm_landing":"effect/pel/pl/world_simple";
             if(*(uptr *)objects[i]==main_base+0x175261c&&world_resource_path((char *)objects[i]+8,pel_path))pel=objects[i];
