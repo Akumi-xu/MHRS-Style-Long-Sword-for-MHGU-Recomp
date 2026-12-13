@@ -294,8 +294,11 @@ static WDecision rise_follow(WState *s,const WObservation *o,const RiseCommand *
     case RISE_STEP: action=48;break;
     case RISE_ROUND:
         return w_silk_native(s,30,41,b->heading,0,10);
-    case RISE_RECKON:
-        return w_silk_native(s,WORLD_RECKONING_ACTION,46,b->heading,0,10);
+    case RISE_RECKON: {
+        WDecision finish=w_silk_native(s,WORLD_RECKONING_ACTION,46,w_rise_aim(&landing_aim,30),0,10);
+        finish.preserve_heading=1;
+        return finish;
+    }
     case RISE_OVERHEAD:
         if(ledge||r->state==RISE_DRAWN_STOP_NODE)return w_silk_native(s,0,33,b->heading,0,10);
         if(climbing)return w_silk_native(s,0,33,b->heading,16,climb_attack_blend);
@@ -393,7 +396,7 @@ static WDecision rise_ground_step(WState *s,const WObservation *o,unsigned state
             }
             if(rise_follow_stage(frame,rise_follow_start(r,fade_action),r->pre,r->end)){
                 s->rise_pending=i+1;
-                if(r->dest==RISE_ROLL||state==147||rise_landing_turn(r)){
+                if(r->dest==RISE_ROLL||r->dest==RISE_RECKON||state==147||rise_landing_turn(r)){
                     s->silk_follow_heading=b->input_heading;
                     s->silk_follow_magnitude=b->magnitude;
                 }

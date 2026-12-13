@@ -4,11 +4,11 @@
 
 # 崛起风格太刀 / Rise-Style Long Sword
 
-[下载通用版 / Download ZIP](https://github.com/Akumi-xu/MHRS-Style-Long-Sword-for-MHGU-Recomp/releases/download/v1.21-Recomp/MHRS-Style-Long-Sword-v1.21-Recomp-Universal-Standard-Bilingual.zip) · [发布页 / Release](https://github.com/Akumi-xu/MHRS-Style-Long-Sword-for-MHGU-Recomp/releases/tag/v1.21-Recomp)
+[下载通用版 / Download ZIP](https://github.com/Akumi-xu/MHRS-Style-Long-Sword-for-MHGU-Recomp/releases/download/v1.21-r1-Recomp/MHRS-Style-Long-Sword-v1.21-r1-Recomp-Universal-Standard-Bilingual.zip) · [发布页 / Release](https://github.com/Akumi-xu/MHRS-Style-Long-Sword-for-MHGU-Recomp/releases/tag/v1.21-r1-Recomp)
 
-## 崛起风格太刀 · v1.21-Recomp
+## 崛起风格太刀 · v1.21-r1-Recomp
 
-修复疾替闪避后按 A 重复起手和出招卡顿，改善神威垫步镜头回弹及刚气刃斩等招式的武器偏移。修复神威满蓄命中回气，特殊纳刀待机延长至 4.5 秒，水月反击动作值与《曙光》一致。
+一文字斩接气刃无双斩时，按 R 可用摇杆左右微调最多 30°，与见切后的无双一致。 修复疾替闪避后按 A 重复起手和出招卡顿，改善神威垫步镜头回弹及刚气刃斩等招式的武器偏移。修复神威满蓄命中回气，特殊纳刀待机延长至 4.5 秒，水月反击动作值与《曙光》一致。
 
 **v1.21 采用自制特效，直接使用标准 Recomp 启动，无需修改或替换启动器。** Windows 和 Android 共用一个中英文安装包。
 
@@ -24,9 +24,9 @@
 
 已在 Windows 的 MHGU 1.4.0、Recomp 0.22.2、Forge 2.0.0 下使用 23 个 NRO 测试。Android 本版尚未真机复测，联机未验证。卸载时退出游戏并停用或移出本 MOD。
 
-## Rise-Style Long Sword · v1.21-Recomp
+## Rise-Style Long Sword · v1.21-r1-Recomp
 
-Fixed the repeated startup when pressing A after a Swap Evade, reduced camera bounce during Sacred Sheathe steps, and corrected weapon alignment on Tempered Spirit Blade and other moves. Fully charged Sacred Sheathe hits now restore Spirit Gauge. Special Sheathe holds for 4.5 seconds, and Serene Pose motion values match Sunbreak.
+When chaining Dividing Slash into Spirit Reckoning, tilt the stick as you press R to turn up to 30° either way, just like after Foresight Slash. Fixed the repeated startup when pressing A after a Swap Evade, reduced camera bounce during Sacred Sheathe steps, and corrected weapon alignment on Tempered Spirit Blade and other moves. Fully charged Sacred Sheathe hits now restore Spirit Gauge. Special Sheathe holds for 4.5 seconds, and Serene Pose motion values match Sunbreak.
 
 **v1.21 uses custom visual effects and runs on standard Recomp. No launcher changes or replacement required.** One bilingual ZIP covers Windows and Android.
 

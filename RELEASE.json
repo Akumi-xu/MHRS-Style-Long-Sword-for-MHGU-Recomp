@@ -1,5 +1,5 @@
 {
-  "version": "v1.21-Recomp",
+  "version": "v1.21-r1-Recomp",
   "game": "MHGU 1.4.0",
   "recomp": "0.22.2",
   "forge": "2.0.0",
@@ -10,10 +10,10 @@
         "Windows",
         "Android"
       ],
-      "name": "MHRS-Style-Long-Sword-v1.21-Recomp-Universal-Standard-Bilingual.zip",
-      "bytes": 20461837,
-      "sha256": "5e8de17e46615d46308b24f6a8afd9995bcc80e6737e9c60c83c3fc4ed713d03",
-      "url": "https://github.com/Akumi-xu/MHRS-Style-Long-Sword-for-MHGU-Recomp/releases/download/v1.21-Recomp/MHRS-Style-Long-Sword-v1.21-Recomp-Universal-Standard-Bilingual.zip"
+      "name": "MHRS-Style-Long-Sword-v1.21-r1-Recomp-Universal-Standard-Bilingual.zip",
+      "bytes": 20461889,
+      "sha256": "2f7da7b0e163350528413f382c933ab01afc6d7fd9119022913ceff254005be7",
+      "url": "https://github.com/Akumi-xu/MHRS-Style-Long-Sword-for-MHGU-Recomp/releases/download/v1.21-r1-Recomp/MHRS-Style-Long-Sword-v1.21-r1-Recomp-Universal-Standard-Bilingual.zip"
     }
   }
 }
