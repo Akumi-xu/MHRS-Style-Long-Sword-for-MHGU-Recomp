@@ -28,6 +28,10 @@ static void rise_ground_contact(void *a,void *attack,void *hdp,u32 flags)
     unsigned offset=(uptr)hdp-start;
     if(offset>=sizeof(rise_ground_hits)/sizeof(RiseGroundHit)*56 || offset%56)return;
     unsigned row=offset/56;
+    if(row==6 && u16(a,ACTION)==25 && (u16(a,MOTION)==0x525 || u16(a,MOTION)==0x56b) &&
+       world_thrust_route.actor==a && world_thrust_route.source==W_SWAP_UPPER_START &&
+       world_thrust_route.area==byte(a,AREA) && bind_actor==a &&
+       world_thrust_route.bind==bind_generation)row=5;
     RiseGroundHit hit=rise_ground_hits[row];
     if(!hit.power)return;
     unsigned action=u16(a,ACTION), motion=u16(a,MOTION);

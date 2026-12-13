@@ -206,6 +206,16 @@ static void world_monster_damage(void *manager,void *attack,void *target,void *p
     }
 #endif
     if(!contact_only||!world_owns_weapon_hit(attack)){
+        if(world.move==W_SACRED && world.sacred_charge==3 && !world.hit_success &&
+           target && point && world_owns_weapon_hit(attack) && world_attack_actor==world.actor &&
+           world_hit>=W_SACRED_FIRST_HIT && world_hit<=W_SACRED_THIRD_HIT &&
+           local_guild((void *)(uptr)world.actor)){
+            void *owner=(void *)(uptr)world.actor;
+            unsigned before=word(owner,0x2780);
+            world.hit_success=1;
+            world_original_gauge_gain(owner,30,0,0);
+            log_event("sacred_release_gain",world_hit,world_attack_id,before,word(owner,0x2780));
+        }
         world_original_monster_damage(manager,attack,target,point,v1,v2,part,shape);return;
     }
 #if ML_WORLD_STYLE_ENHANCED

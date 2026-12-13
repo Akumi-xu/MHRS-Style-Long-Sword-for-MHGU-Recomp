@@ -672,7 +672,9 @@ static float world_motion_speed(void *a,float frame,const WEvent *e)
          * node starts. MOT156 is already authored at the Lv3 cadence. */
         if(world.slot!=WORLD_IAI_SHEATHE_FAST_SLOT&&frame<77.f)
             return world_quick_rate(world.sheathe_level);
-        return 1.0f;
+        float hold=world.slot==WORLD_IAI_SHEATHE_FAST_SLOT?63.f:129.f;
+        /* rise_ground_driver exits at hold + 142. Stretch only the wait to 4.5 s. */
+        return frame>=hold?142.f/(4.5f*60.f):1.f;
     }
     if(world.move==W_SHEATHE_END)return 1.0f;
     if(world.move==W_SILK&&world.source==W_TEMPERED){
@@ -758,6 +760,12 @@ static void world_hit_tick(void *a,const WEvent *e)
      * The second field still holds the raw value from the same HDP row. */
     if(world.move==W_SACRED&&e->hit>=W_SACRED_UNCHARGED_HIT)
         *(uint16_t *)((uptr)a+0x3058)=u16(a,0x30bc);
+    if(world.move==W_SILK && world.source==W_SERENE_STRIKE && e->hit==W_SERENE_HIT){
+        /* world.rank is captured before the spirit level drops. Keep GU's common modifiers. */
+        unsigned rank=world.rank;
+        unsigned rate=rank==3?5:rank==2?3:rank==1?2:1;
+        *(uint16_t *)((uptr)a+0x3058)=(uint16_t)(u16(a,0x3058)*rate);
+    }
 #endif
 #if ML_WORLD_PRESENTATION
     if(world.move==W_BIG&&(!ML_WORLD_STYLE_ENHANCED||world.counter_success||world_counter_seen))

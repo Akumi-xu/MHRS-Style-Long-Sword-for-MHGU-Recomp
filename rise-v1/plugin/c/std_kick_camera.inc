@@ -13,8 +13,71 @@ static unsigned std_camera_wall(void *a,const float *from,const float *to){
     float x=hit[0]-to[0],y=hit[1]-to[1],z=hit[2]-to[2];
     return x*x+y*y+z*z>36;
 }
+/* Fast grounded evades can cross a camera obstruction in a single update.
+ * Always accept GU's shorter safe distance. Only ease the return along the
+ * already visible ray, without altering the native camera's desired depth. */
+static struct {
+    void *actor,*camera;
+    unsigned area,sample;
+    float distance,depth,hold;
+} std_evade_view;
+
+static void std_evade_camera(void *camera,void *a){
+    const int step=world.move==W_SACRED && w_sacred_is_step(world.source);
+    const int evade=step || (world.move==W_SCROLL_SWAP && w_swap_is_evade(world.source)) ||
+        world.move==W_FORESIGHT;
+    if(!evade && !std_evade_view.actor)return;
+    if(!a || world.actor!=(uptr)a || !local_guild(a) || byte(a,AREA)!=world.epoch ||
+       (short)u16(a,HP)<=0 || u16(a,STATE)!=16 ||
+       !(evade || (world.move==W_SACRED && (world.source==W_SACRED_CHARGE ||
+                                            world.source==W_SACRED_CHARGE_LOOP)))){
+        if(std_evade_view.camera==camera)std_evade_view.actor=0;
+        return;
+    }
+    float ray[3],sq=0;
+    for(unsigned i=0;i<3;i++){
+        ray[i]=real(camera,0x40+4*i)-real(camera,0x60+4*i);
+        sq+=ray[i]*ray[i];
+    }
+    float depth=harvest_abs(real(camera,0x998));
+    if(!(depth>60 && depth<3000 && sq>1 && sq<=depth*depth*1.02f)){
+        std_evade_view.actor=0;return;
+    }
+    float native;
+    __asm__("vsqrt.f32 %0, %1":"=t"(native):"t"(sq));
+    if(std_evade_view.actor!=a || std_evade_view.camera!=camera ||
+       std_evade_view.area!=world.epoch || sample_sequence-std_evade_view.sample>2 ||
+       harvest_abs(depth-std_evade_view.depth)>1){
+        std_evade_view.actor=0;
+        if(!evade)return;
+        std_evade_view=(__typeof__(std_evade_view)){.actor=a,.camera=camera,
+            .area=world.epoch,.sample=sample_sequence,.distance=native,.depth=depth};
+    }
+    float dt=real(a,0x1c);
+    if(!(dt>0 && dt<=5))dt=0;
+    if(std_evade_view.sample==sample_sequence)dt=0;
+    std_evade_view.sample=sample_sequence;
+    float gap=native-std_evade_view.distance;
+    if(gap<=0){
+        if(gap< -2)std_evade_view.hold=3;
+        std_evade_view.distance=native;
+        return;
+    }
+    if(std_evade_view.hold>0)std_evade_view.hold-=dt;
+    else{
+        float advance=gap*.16f;
+        if(advance>depth*.022f)advance=depth*.022f;
+        std_evade_view.distance+=advance*dt;
+    }
+    if(native-std_evade_view.distance<.5f){std_evade_view.distance=native;return;}
+    float ratio=std_evade_view.distance/native;
+    for(unsigned i=0;i<3;i++)
+        set_real(camera,0x40+4*i,real(camera,0x60+4*i)+ray[i]*ratio);
+}
+
 static void std_kick_camera(void *camera){
     void *a=(void *)(uptr)word(camera,0x85c);
+    std_evade_camera(camera,a);
     if(!a||world.actor!=(uptr)a||world.move!=W_SILK||!local_guild(a)||
        byte(a,AREA)!=world.epoch||(short)u16(a,HP)<=0){
         if(std_air_view.camera==camera)std_air_view.owner=0;

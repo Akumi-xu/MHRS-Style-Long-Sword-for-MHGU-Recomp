@@ -119,8 +119,13 @@ static WDecision w_swap_step(WState *s,const WObservation *o,unsigned pressed)
     /* The native follow owns the hit, gauge cost and subsequent commands. */
     if(source==W_SWAP_UPPER_START||source==W_SWAP_SPIRIT_START){
         if(!ending)return (WDecision){0};
-        const unsigned action=source==W_SWAP_UPPER_START?7:(b->gauge>=15?16:17);
-        return w_swap_native(s,action,s->heading);
+        if(source==W_SWAP_UPPER_START){
+            WDecision upper=w_swap_native(s,25,s->heading);
+            upper.source=W_SWAP_UPPER_START;upper.motion_contract=1;
+            upper.slot=37;upper.start=18;upper.blend=8;
+            return upper;
+        }
+        return w_swap_native(s,b->gauge>=15?16:17,s->heading);
     }
     if(o->grounded&&(pressed&~s->consumed)){
         const unsigned keys=b->held&~s->consumed;

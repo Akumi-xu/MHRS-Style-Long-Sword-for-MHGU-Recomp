@@ -633,7 +633,7 @@ void ml_pad_refresh(void *object)
 #include "rise_sheathe330.h"
 #include "rise_sacred_attachment.h"
 #include "rise_ground_attachment.h"
-#include "rise_silk_hands.h"
+#include "std_silk_hands.h"
 #include "rise_scroll_attachment.h"
 #include "rise_swap_attachment.h"
 enum { RISE_FAST_IAI_INSERT = 19, RISE_FAST_IAI_SEATED = 24 };
@@ -745,7 +745,7 @@ static unsigned attachment_pose(void *a,u32 role,float *out,u32 *joint,u32 *clos
     const MLAttachmentClip *grip=silk?silk:link?link:rise_gait_attachment(a,motion);
     if(grip){
         if(role!=9)return 0;
-        selected=grip==link?1:2;*closed=0;
+        selected=(grip==link || (silk && std_left_grip(grip->slot)))?1:2;*closed=0;
         if(silk&&rise_sakura_motion(motion)){
             const unsigned cut=grip->slot==w_clip(W_SAKURA_CUT)->slot;
             const unsigned draw=grip->slot==w_clip(W_SAKURA_DRAW)->slot;
@@ -778,7 +778,12 @@ static unsigned attachment_pose(void *a,u32 role,float *out,u32 *joint,u32 *clos
             if(role==10)return 0;
             /* Bank 100 MOT109 holds the main sword on the left until F70.
              * The same left socket is constant through the Spirit III blend. */
-            if(ground->slot==WORLD_ROUND_SLOT&&frame<70.f){mount=1;selected=1;}
+            if((ground->slot==WORLD_ROUND_SLOT&&frame<70.f) ||
+               ground->slot==WORLD_SACRED_DIVIDING_LINK_SLOT ||
+               ground->slot==LS_FIELD_JUMP || ground->slot==LS_FIELD_SPIRIT_LOW ||
+               ground->slot==LS_FIELD_SPIRIT_RED || ground->slot==LS_FIELD_MID_LAND){
+                mount=1;selected=1;
+            }
         }else{
             /* The four Iai ranks share MOT155. The original private slots
              * also supply the GU mesh open/close and wrist release flags. */
@@ -813,7 +818,7 @@ static unsigned attachment_pose(void *a,u32 role,float *out,u32 *joint,u32 *clos
              * blade seats, both parts use its socket in that hand. On drawn
              * swings the two hand tracks describe the same sword; leave the
              * scabbard to GU's own back placement. */
-            if(*closed)mount=1;
+            if(*closed || (role==9 && motion==0x500+WORLD_SACRED_FIRST_SLOT+6))mount=1; /* MOT172 */
             else if(role==10&&motion!=0x500+WORLD_SACRED_FIRST_SLOT)return 0;
             /* The scabbard changes placement at MOT161 F10. Hold the
              * outgoing key until rise_blend_mount takes the new pose. */
@@ -2162,6 +2167,8 @@ static uptr __attribute__((pcs("aapcs-vfp"))) layer_hook(void *a,u32 layer,u32 m
         const unsigned to_iai=rise_iai_spirit_motion(to);
         const unsigned swap_attack=(from==0x500+w_clip(W_SWAP_SPIRIT_START)->slot||
             from==0x500+w_clip(W_SWAP_UPPER_START)->slot)&&u16(a,STATE)==16;
+        if(swap_attack && to==0x525)
+            rise_capture_mount_at_root(a,to,1,start,8.f,1);
         if(from_iai&&(to==0x520||to==0x501)){
             const unsigned heading=world_iai_idle_heading<0x10000?world_iai_idle_heading:u16(a,HEADING);
             flags=(flags|0x81u)&~4u;
@@ -2177,7 +2184,10 @@ static uptr __attribute__((pcs("aapcs-vfp"))) layer_hook(void *a,u32 layer,u32 m
             (to==0x500+LS_FIELD_DRAW||(u16(a,STATE)==16&&u16(a,ACTION)==20&&to!=from));
         const unsigned swap_fade=from==0x500+w_clip(W_SWAP_DRAWN)->slot&&
             (to==0x523||to==0x52a||to==0x52b);
-        if(swap_draw||swap_fade){
+        const unsigned evade_attack=from>=0x500+w_clip(W_SWAP_EVADE_FORWARD)->slot&&
+            from<=0x500+w_clip(W_SWAP_EVADE_LEFT)->slot&&u16(a,STATE)==16&&
+            (to==0x521||to==0x524);
+        if(swap_draw||swap_fade||evade_attack){
             rise_capture_mount_at_root(a,to,1,start,8.f,1);
             flags=(flags|0x81u)&~4u;
             blend=ml_ls_evade_step_pose((u32)(uptr)a,to,start,8.f,0)?0.f:6.f;
