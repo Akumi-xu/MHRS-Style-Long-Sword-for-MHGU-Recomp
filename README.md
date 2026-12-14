@@ -4,13 +4,13 @@
 
 # 崛起风格太刀 / Rise-Style Long Sword
 
-[下载通用版 / Download ZIP](https://github.com/Akumi-xu/MHRS-Style-Long-Sword-for-MHGU-Recomp/releases/download/v1.21-r1-Recomp/MHRS-Style-Long-Sword-v1.21-r1-Recomp-Universal-Standard-Bilingual.zip) · [发布页 / Release](https://github.com/Akumi-xu/MHRS-Style-Long-Sword-for-MHGU-Recomp/releases/tag/v1.21-r1-Recomp)
+[下载通用版 / Download ZIP](https://github.com/Akumi-xu/MHRS-Style-Long-Sword-for-MHGU-Recomp/releases/download/v1.23.0-Recomp/MHRS-Style-Long-Sword-v1.23.0-Recomp-Universal-Standard-Bilingual.zip) · [发布页 / Release](https://github.com/Akumi-xu/MHRS-Style-Long-Sword-for-MHGU-Recomp/releases/tag/v1.23.0-Recomp)
 
-## 崛起风格太刀 · v1.21-r1-Recomp
+## 崛起风格太刀 · v1.23.0-Recomp
 
-一文字斩接气刃无双斩时，按 R 可用摇杆左右微调最多 30°，与见切后的无双一致。 修复疾替闪避后按 A 重复起手和出招卡顿，改善神威垫步镜头回弹及刚气刃斩等招式的武器偏移。修复神威满蓄命中回气，特殊纳刀待机延长至 4.5 秒，水月反击动作值与《曙光》一致。
+分离 R 和 ZR 后，翻滚接 R 收刀与 Y 的时机一致。神威居合蓄力时连续垫步，镜头会保留避障所需的距离，停步后平滑拉远。恢复跑步脚步声和低耐力喘气声，合并音画资源，减少回村和进入集会酒馆时的资源占用。升级请完整移除旧版目录，避免遗留旧 ARC。
 
-**v1.21 采用自制特效，直接使用标准 Recomp 启动，无需修改或替换启动器。** Windows 和 Android 共用一个中英文安装包。
+**v1.23 采用自制特效，直接使用标准 Recomp 启动，无需修改或替换启动器。** Windows 和 Android 共用一个中英文安装包。
 
 在《Monster Hunter Generations Ultimate》（MHGU）中为太刀新增崛起风格，支持替换技、朱苍两书和疾替。
 可使用见切斩、特殊纳刀、居合拔刀斩、居合拔刀气刃斩、神威居合、飞翔踢与气刃兜割、樱花铁虫气刃斩、刚气刃斩、水月架势和圆月。
@@ -22,13 +22,13 @@
    Android 玩家在 Recomp 的「设置 → Android → Import mod (zip)」中导入整个 ZIP。
 3. 启用 MOD 并重启游戏。装备太刀，在装备箱的「更改风格・狩技」中选择「崛起风格」，按 A 设置替换技，用 L/R 切换朱苍两书。
 
-已在 Windows 的 MHGU 1.4.0、Recomp 0.22.2、Forge 2.0.0 下使用 23 个 NRO 测试。Android 本版尚未真机复测，联机未验证。卸载时退出游戏并停用或移出本 MOD。
+收刀和镜头修复在改版号前已用 Windows Recomp 0.22.2、Forge 2.0.0、MHGU 1.4.0 单人实测。改版号后未复测。Android 本版尚未真机复测，联机未验证。卸载时退出游戏并停用或移出本 MOD。
 
-## Rise-Style Long Sword · v1.21-r1-Recomp
+## Rise-Style Long Sword · v1.23.0-Recomp
 
-When chaining Dividing Slash into Spirit Reckoning, tilt the stick as you press R to turn up to 30° either way, just like after Foresight Slash. Fixed the repeated startup when pressing A after a Swap Evade, reduced camera bounce during Sacred Sheathe steps, and corrected weapon alignment on Tempered Spirit Blade and other moves. Fully charged Sacred Sheathe hits now restore Spirit Gauge. Special Sheathe holds for 4.5 seconds, and Serene Pose motion values match Sunbreak.
+With separate R and ZR controls, R now sheathes at the same time as Y after a roll. Chained Sacred Sheathe steps keep a safe camera distance near walls and ease back out afterward. Running footsteps and low-stamina breathing are back. Consolidated assets reduce resource use when returning to villages and the Hunters’ Pub. Remove the entire old mod folder before upgrading to avoid leftover ARC files.
 
-**v1.21 uses custom visual effects and runs on standard Recomp. No launcher changes or replacement required.** One bilingual ZIP covers Windows and Android.
+**v1.23 uses custom visual effects and runs on standard Recomp. No launcher changes or replacement required.** One bilingual ZIP covers Windows and Android.
 
 Adds Rise Style for the Long Sword in Monster Hunter Generations Ultimate, including Switch Skills, red and blue scrolls, and Switch Skill Swap.
 Moves include Foresight Slash, Special Sheathe, Iai Slash, Iai Spirit Slash, Sacred Sheathe, Soaring Kick, Spirit Helm Breaker, Silkbind Sakura Slash, Tempered Spirit Blade, Serene Pose and Harvest Moon.
@@ -40,6 +40,6 @@ Blade trails reflect your Spirit Level. Moves feature blue, violet and cyan effe
    On Android, import the entire ZIP in Recomp via Settings → Android → Import mod (zip).
 3. Enable the mod and restart the game. Equip a Long Sword and choose Rise Style under Change Style/Hunter Arts at the Item Box. Press A to configure Switch Skills and L/R to switch between scrolls.
 
-Tested on Windows with MHGU 1.4.0, Recomp 0.22.2, Forge 2.0.0 and 23 NRO plugins. Android device testing and multiplayer verification are pending for this release. To uninstall, close the game and disable or remove the mod.
+The sheathing and camera fixes were tested in single player on Windows with MHGU 1.4.0, Recomp 0.22.2 and Forge 2.0.0 before the version bump. The final ZIP was not retested. Android device testing and multiplayer verification are pending for this release. To uninstall, close the game and disable or remove the mod.
 
 [源码与构建 / Source and build](rise-v1/BUILD.md) · [GameBanana](https://gamebanana.com/mods/753541) · [早期演示 / Earlier gameplay](https://www.bilibili.com/video/BV11zCBzGEN6/)

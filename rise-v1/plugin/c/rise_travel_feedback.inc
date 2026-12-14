@@ -3,7 +3,7 @@
  * separate when both weapons are installed. */
 #if ML_WORLD_PRESENTATION
 #include "rise_travel_audio.h"
-static void *travel_archive,*travel_manager,*travel_handle,*travel_sound,*travel_efl[6];
+static void *travel_manager,*travel_handle,*travel_sound,*travel_efl[6];
 static const char *const travel_efl_names[]={
     "effect/rise_ls/wirebug","effect/rise_ls/wirebug_hang",
     "effect/rise_ls/wirebug_glow","effect/rise_ls/wirebug_hang_glow",
@@ -23,21 +23,13 @@ static void travel_load(void)
 {
     if(travel_draw_disabled&&!RISE_LS_COMMON_AUDIO)return;
     void *manager=*(void **)(main_base+0x18509e8);
-    if(travel_failed || (travel_handle && travel_manager==manager))return;
-    if(!travel_archive){
-        void *rm=*(void **)(main_base+0x2126a64);
-        if(!rm)return;
-        uptr *vt=*(uptr **)rm;
-        travel_archive=((void *(*)(void *,void *,const char *,unsigned))vt[0x30/4])
-            (rm,(void *)(main_base+0x2124df0),"arc/forge/rise_ls_wire",1);
-        if(!travel_archive){travel_failed=1;return;}
-    }
-    unsigned flags=byte(travel_archive,0x50);
-    if(flags&0x50){travel_failed=1;return;}
-    if(!(flags&1)||!manager||*(void **)(main_base+0x188a0d4)!=manager||
-       word(manager,0)!=main_base+0x1731534)return;
-    unsigned count=word(travel_archive,0x68);
-    void **objects=*(void ***)((uptr)travel_archive+0x64);
+    if(travel_failed || (travel_manager==manager &&
+       std_slot_owned(manager,travel_handle,std_wire_pel,std_wire_index)))return;
+    travel_handle=travel_manager=std_wire_pel=0;
+    if(!manager||*(void **)(main_base+0x188a0d4)!=manager||word(manager,0)!=main_base+0x1731534)return;
+    void **objects=std_core_part(STD_WIRE);
+    if(!objects)return;
+    unsigned count=14;
     void *pel=0;
     if(!objects)return;
     for(unsigned i=0;i<count;++i){
@@ -57,8 +49,9 @@ static void travel_load(void)
     }
     if(!pel||(RISE_LS_COMMON_AUDIO&&!travel_sound))return;
     for(unsigned j=0;j<6;++j)if(!travel_efl[j])return;
-    travel_handle=((void *(*)(void *,void *))(main_base+0x3268d8))(manager,pel);
-    if(!travel_handle||word(travel_handle,4)>=word(manager,0x5c)){travel_failed=1;return;}
+    travel_handle=std_acquire_pel(manager,pel,&std_wire_index);
+    if(!travel_handle){travel_failed=1;return;}
+    std_wire_pel=pel;
     travel_manager=manager;
     log_event("rise_travel_bank",0,count,travel_sound?word(travel_sound,0x68):0,0);
 }
@@ -103,6 +96,7 @@ static void travel_draw(unsigned i,void *g,u32 b,u32 c,u32 d)
 {
     static const unsigned renderer[]={0xa956d8,0xa7b580,0xab1bec};
     void (*draw)(void *,u32,u32,u32)=(void *)(main_base+renderer[i]);
+    if(!std_core_active){draw(g,b,c,d);return;}
     void *effect=(void *)(uptr)word(g,8);
     void *resource=effect?(void *)(uptr)word(effect,0xf4):0;
     if(resource && std_draw(i,g,effect,resource))return;

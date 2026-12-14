@@ -17,6 +17,12 @@ fn sample_pad(object:u32)->u32{
     if BASE.load(Ordering::Relaxed)!=0 {unsafe{ml_pad_refresh(object);}}
     value
 }
+unsafe extern "C" {fn ml_std_after_update();}
+#[unsafe(no_mangle)]
+pub extern "C" fn forge_onUpdate(_dt: f32) {
+    if BASE.load(Ordering::Relaxed) != 0 {unsafe {ml_std_after_update();}}
+}
+
 #[forge::entry]
 fn main(){
     let base=forge::mem::text_addr();
@@ -31,7 +37,7 @@ fn main(){
     #[cfg(all(ml_world_presentation,not(ml_world_style_enhanced)))]
     info!("[ml-rebuild] World Style v1.2-Recomp");
     #[cfg(ml_world_style_enhanced)]
-    info!("[ml-rebuild] Rise LS V1.2.0 standard native-fx Recomp");
+    info!("[ml-rebuild] Rise LS V1.23.0 standard native-fx Recomp");
     #[cfg(all(ml_animation_preview,not(ml_attachment_preview)))]
     info!("[ml-rebuild] build=body-preview-1 scope=animation_probe combat_ready=0");
     #[cfg(ml_attachment_preview)]

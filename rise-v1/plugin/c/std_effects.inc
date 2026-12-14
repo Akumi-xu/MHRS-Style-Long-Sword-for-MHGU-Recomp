@@ -112,7 +112,12 @@ static int std_draw(unsigned i,void *g,void *effect,void *r){
     if(!iai_handle||!sv.actor||iai_manager!=*(void **)(main_base+0x18509e8))return 0;
     const char *name=(const char *)r+8;
     if(name[0]!='e')return 0;
-    if(name[7]=='p'&&(world_resource_path(name,"effect/pl/w07/w07_000")||world_resource_path(name,"effect/pl/w07/w07_500")||world_resource_path(name,"effect/pl/w07/w07_100"))){
+    if(name[7]=='p'){
+        if(name[10]!='w'||name[11]!='0'||name[12]!='7')return 0;
+        const char *path=name[18]=='0'?"effect/pl/w07/w07_000":
+                         name[18]=='5'?"effect/pl/w07/w07_500":
+                         name[18]=='1'?"effect/pl/w07/w07_100":0;
+        if(!path||!world_resource_path(name,path))return 0;
         /* The W07 proof instance owns its hunter at +0x30. No global PEL edits. */
         void *parent=(void *)(uptr)word(effect,0x30);
         if(!parent||(parent!=sv.actor && (uptr)parent!=word(sv.actor,0x23a0))||!local_guild(sv.actor))return 0;
@@ -124,6 +129,7 @@ static int std_draw(unsigned i,void *g,void *effect,void *r){
         }
         return 1;
     }
+    if(name[7]!='l'&&name[7]!='r')return 0;
     unsigned id=std_resource_index(name);
     int registered=id<STD_COUNT&&r==std_res[id];
     if(i==2&&registered){
@@ -369,10 +375,31 @@ static void std_blade(void *a,const float *b,unsigned tier,float size,float reac
 #ifdef STD_SPIRIT_BODY
 #include "std_spirit_body.inc"
 #endif
+void ml_std_after_update(void){
+    if(!iai_arc && !std_media && !iai_failed && !sv.actor && !std_core_active){
+        /* The input layer sees the selected hunter during the loading
+           screen. Queue dependencies on the game thread, before the first
+           playable movement update. Do nothing on the title or in town. */
+        if(rise_ls_control_mode && std_quest_stage()==2 && world_scroll_actor() && std_can_release()){
+            std_core_part(STD_ATTACK);
+            std_bank_part(&std_media,&std_media_cursor,"arc/forge/rise_ls_vfx_data",2684,0);
+        }
+        return;
+    }
+    unsigned stage=std_quest_stage();
+    if(stage==2 || stage==1)return;
+    /* The return countdown and its live hunter may still use the effects. */
+    if(stage!=0 && world_scroll_quest_actor())return;
+    sv.actor=0;
+    __atomic_store_n(&std_dry_owner,0,__ATOMIC_RELAXED);
+    __atomic_store_n(&std_mix_owner,0,__ATOMIC_RELAXED);
+    std_release_bank(stage);
+}
 static void std_tick(void *a){
     if(!a||!local_guild(a)||(short)u16(a,HP)<=0){sv.actor=0;__atomic_store_n(&std_mix_owner,0,__ATOMIC_RELAXED);return;}
-    __atomic_store_n(&std_mix_owner,(u32)(uptr)a,__ATOMIC_RELAXED);
-    __atomic_store_n(&std_dry_owner,u16(a,STATE)==16&&u16(a,ACTION)==21?(u32)(uptr)a:0,__ATOMIC_RELAXED);
+    u32 sound_owner=rise_ls_extra_request?(u32)(uptr)a:0;
+    __atomic_store_n(&std_mix_owner,sound_owner,__ATOMIC_RELAXED);
+    __atomic_store_n(&std_dry_owner,u16(a,STATE)==16&&u16(a,ACTION)==21?sound_owner:0,__ATOMIC_RELAXED);
     unsigned rank=word(a,0x3330),area=byte(a,AREA),motion=u16(a,MOTION);
     if(rank>3)return;
     if(sv.actor!=a||sv.area!=area){
@@ -393,40 +420,47 @@ static void std_tick(void *a){
     }
 #endif
     std_iai_tick(a);
-    if(!iai_handle||iai_manager!=*(void **)(main_base+0x18509e8))return;
-    float f=real(a,FRAME),yaw=(short)u16(a,HEADING)*.0000958738f;
-    void *w=(void *)(uptr)word(a,0x23a0);
-    const float *b=w&&word(w,0x30)==(uptr)a?world_bone(w,0):0;
-    const float *cog=world_bone(a,0);
-    if(rank>sv.rank&&u16(a,STATE)==16){sv.age=8;log_event("std_rank",sv.rank,rank,motion,0);}
-    sv.rank=rank;
-    sv.signal=0;
-    if(sv.age){
-        if(rank&&b){
-            sv.signal=sv.age;
-            sv.reach=0;
-            stock_body_emit(a,0x5908+rank,b+12,0);
+    float f=real(a,FRAME);
+    int visual_ready=iai_handle && iai_manager==*(void **)(main_base+0x18509e8);
+    float yaw=0;
+    const float *b=0,*cog=0;
+    if(visual_ready){
+        yaw=(short)u16(a,HEADING)*.0000958738f;
+        void *w=(void *)(uptr)word(a,0x23a0);
+        b=w&&word(w,0x30)==(uptr)a?world_bone(w,0):0;
+        cog=world_bone(a,0);
+        if(rank>sv.rank&&u16(a,STATE)==16){sv.age=8;log_event("std_rank",sv.rank,rank,motion,0);}
+        sv.rank=rank;
+        sv.signal=0;
+        if(sv.age){
+            if(rank&&b){
+                sv.signal=sv.age;
+                sv.reach=0;
+                stock_body_emit(a,0x5908+rank,b+12,0);
+            }
+            sv.age--;
         }
-        sv.age--;
+        if(sv.blossom){
+            std_show(a,76,sv.bloom,sv.bloom_yaw,0,.045f,.45f+.075f*sv.blossom);
+            sv.blossom--;
+        }
+        for(unsigned slot=0;slot<2;slot++){
+            __typeof__(sv.fracture[0]) *hit=&sv.fracture[slot];
+            if(!hit->life)continue;
+            unsigned last=hit->index==6;
+            float decay=hit->life/(last?15.f:6.f);
+            float size=(last?1.15f:.75f+.033f*hit->index)*(.4f+.6f*decay);
+            std_show(a,(last?172:164+slot*4)+hit->tier,hit->point,
+                hit->yaw+.42f*hit->index,0,last?0:(slot?-.17f:.17f),size);
+            --hit->life;
+        }
+        if(sv.impact){
+            std_show(a,sv.cut_id,sv.point,yaw,0,sv.angle,sv.cut_scale*(.4f+.12f*sv.impact));
+            sv.impact--;
+        }
     }
-    if(sv.blossom){
-        std_show(a,76,sv.bloom,sv.bloom_yaw,0,.045f,.45f+.075f*sv.blossom);
-        sv.blossom--;
-    }
-    for(unsigned slot=0;slot<2;slot++){
-        __typeof__(sv.fracture[0]) *hit=&sv.fracture[slot];
-        if(!hit->life)continue;
-        unsigned last=hit->index==6;
-        float decay=hit->life/(last?15.f:6.f);
-        float size=(last?1.15f:.75f+.033f*hit->index)*(.4f+.6f*decay);
-        std_show(a,(last?172:164+slot*4)+hit->tier,hit->point,
-            hit->yaw+.42f*hit->index,0,last?0:(slot?-.17f:.17f),size);
-        --hit->life;
-    }
-    if(sv.impact){
-        std_show(a,sv.cut_id,sv.point,yaw,0,sv.angle,sv.cut_scale*(.4f+.12f*sv.impact));
-        sv.impact--;
-    }
+    /* Weapon sound timing follows the native action even if the large
+       effect archives are still pending or could not be loaded. */
     int active=world_bound&&world.actor==(uptr)a&&world.epoch==area&&motion==0x500+world.slot;
     /* GU can debit on the action switch one update before the motion.
        Ignore gradual drain, unrelated gauge clears and the dry opener. */
@@ -521,9 +555,10 @@ static void std_tick(void *a){
 #if defined(STD_SHARED_SPIRIT) && (!defined(STD_VEIL) || defined(STD_AURA))
     if(!active)std_paid_sound(a,motion,act,f);
 #endif
-    if(!active)std_spirit_body(a,motion,act,f);
+    if(visual_ready&&!active)std_spirit_body(a,motion,act,f);
 #endif
     sv.last_frame=f;
+    if(!visual_ready){sv.rank=rank;return;}
     unsigned tier=sv.tier;
     std_field(a,active&&world.move==W_SILK&&world.source==W_HARVEST,cog);
     if(sv.aiki&&cog){std_show(a,44,cog+12,yaw+sv.aiki*.27f,0,0,.62f+sv.aiki*.045f);sv.aiki--;}

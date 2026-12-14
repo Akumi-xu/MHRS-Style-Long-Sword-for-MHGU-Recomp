@@ -1,5 +1,7 @@
 #include "rise_ls_locale.h"
 static Word ls_item_actor;
+unsigned ml_ls_motion_source_slot(Word,unsigned);
+#include "std_gait_audio.inc"
 static Call ls_native_ground;
 static MedicineCall5 ls_native_sheathe_finish;
 #include "rise_ls_evade_step_pose.inc"
@@ -98,6 +100,7 @@ void ml_ls_items_tick(Word main_text, Word actor, unsigned blue, unsigned wire)
         attempted = true;
         if(morph_weapon_entry(0x2e9720,0xe92d4830,0xed2d8b0a))
             forge_hook_create((void *)(uintptr_t)(base+0x2e9720),(void *)ls_ground,(void **)&ls_native_ground);
+        std_gait_audio_install();
         install_field_slope();
         install_field_dive();
         if(morph_weapon_entry(0x2b6e94,0xe92d4010,0xe24dd010))

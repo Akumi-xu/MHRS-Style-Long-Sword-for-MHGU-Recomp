@@ -3,7 +3,7 @@
 #if ML_WORLD_STYLE_ENHANCED
 #include "rise_ls_effect_data.h"
 #endif
-static void *world_sfx_archive,*world_sfx_handle,*world_sfx_manager;
+static void *world_sfx_handle,*world_sfx_manager;
 static unsigned world_sfx_ready,world_sfx_failed,world_sfx_seen;
 static int world_sfx_hit;
 static float world_sfx_origin[3],world_blade_anchor[3];
@@ -127,27 +127,13 @@ static int world_poly_update(void *g)
 static void world_fx_tick(void *a)
 {
     if(world_sfx_failed)return;
-    if(!world_sfx_archive){
-        void *manager=*(void **)(main_base+0x2126a64);if(!manager)return;
-        uptr *vt=*(uptr **)manager;
-        world_sfx_archive=((void *(*)(void *,void *,const char *,unsigned))vt[0x30/4])
-            (manager,(void *)(main_base+0x2124df0),ML_WORLD_STYLE_ENHANCED?"arc/forge/rise_ls_helm_landing":"arc/forge/world_simple_fx",1);
-        if(!world_sfx_archive){world_sfx_failed=1;return;}
-    }
+    if(world_sfx_ready && !std_slot_owned(world_sfx_manager,world_sfx_handle,
+                                           std_landing_pel,std_landing_index))world_sfx_ready=0;
     if(!world_sfx_ready){
-        unsigned flags=byte(world_sfx_archive,0x50);
-        if(flags&0x50){world_sfx_failed=1;log_event("world_simple_fx_failed",(u32)(uptr)a,flags,0,0);return;}
-        if(!(flags&1))return;
-        unsigned n=word(world_sfx_archive,0x68);void **objects=*(void ***)((uptr)world_sfx_archive+0x64);
-#if ML_WORLD_STYLE_ENHANCED
-        if(n&&n!=4){
-            log_event("standard_landing_bank_skipped",n,4,0,0);
-            world_sfx_failed=1;return;
-        }
-        if(!n||!objects)return; /* PEL, slash EFX, atlas TEX and UVS. */
-#else
-        if(n!=WORLD_SIMPLE_FX_COUNT||!objects)return;
-#endif
+        world_sfx_handle=world_sfx_manager=std_landing_pel=0;
+        void **objects=std_core_part(STD_LANDING);
+        if(!objects)return;
+        unsigned n=4;
         void *pel=0;
         for(unsigned i=0;i<n;++i){
             if(!objects[i])return;unsigned child=byte(objects[i],0x50);
@@ -173,8 +159,9 @@ static void world_fx_tick(void *a)
         if(!pel)return;
         void *manager=*(void **)(main_base+0x18509e8);
         if(!manager||*(void **)(main_base+0x188a0d4)!=manager||*(uptr *)manager!=main_base+0x1731534)return;
-        world_sfx_handle=((void *(*)(void *,void *))(main_base+0x3268d8))(manager,pel);
-        if(!world_sfx_handle||word(world_sfx_handle,4)>=word(manager,0x5c)){world_sfx_failed=1;return;}
+        world_sfx_handle=std_acquire_pel(manager,pel,&std_landing_index);
+        if(!world_sfx_handle){world_sfx_failed=1;return;}
+        std_landing_pel=pel;
         world_sfx_manager=manager;world_particle_bind(objects,n);world_sfx_ready=1;
         log_event("world_simple_fx_ready",(u32)(uptr)a,word(world_sfx_handle,4),n,0);
     }

@@ -38,41 +38,29 @@ static void iai_body_bind(void *r)
 static void iai_body_draw(unsigned kind,void *g,void *resource)
 {
     if (!resource || !g) return;
-    if (kind==1) {
-        const char *name=(const char *)resource+8;
-        char path[]="effect/rise_ls/body00_00";
+    const char *name=(const char *)resource+8;
+    if(kind==1){
+        static unsigned drawn;
+        char path[]="effect/lsstd/spbody00_00";
         unsigned pos=sizeof(path)-6;
-        if (name[pos+2]!='_') return;
-        for (unsigned i=0;i<5;++i) if (i!=2) {
-            if (name[pos+i]<'0' || name[pos+i]>'9') return;
-            path[pos+i]=name[pos+i];
+        unsigned track=10u*(name[pos]-'0')+name[pos+1]-'0';
+        if(track>=IAI_BODY_TRACKS || (drawn&(1u<<track)) || !word(g,0xb0))return;
+        for(unsigned j=0;j<5;j++)if(j!=2){
+            if((unsigned)(name[pos+j]-'0')>9)return;
+            path[pos+j]=name[pos+j];
         }
-        if (!world_resource_path(name,path)) {
-            static unsigned drawn;
-            char spirit[]="effect/lsstd/spbody00_00";
-            for(unsigned i=0;i<5;++i)spirit[pos+i]=path[pos+i];
-            if(!world_resource_path(name,spirit))return;
-            unsigned t=10*(name[pos]-'0')+name[pos+1]-'0';
-            if(t<IAI_BODY_TRACKS && !(drawn&(1u<<t)) && word(g,0xb0)){
-                drawn|=1u<<t;
-                log_event("std_aura_draw",t,iai_body_tracks[t].entry,10*(name[pos+3]-'0')+name[pos+4]-'0',0);
-            }
-            return;
-        }
-        unsigned track=10*(name[pos]-'0')+name[pos+1]-'0';
-        unsigned age=10*(name[pos+3]-'0')+name[pos+4]-'0';
-        void *particle=(void *)(uptr)word(g,0xb0);
-        if (track>=IAI_BODY_TRACKS || age>=iai_body_tracks[track].life ||
-            (iai_body_drawn&(1u<<track)) || !particle) return;
-        iai_body_drawn|=1u<<track;
-        log_event("iai_body_sprite_draw",iai_body_tracks[track].entry,track,age,(uptr)particle);
-
+        if(!world_resource_path(name,path))return;
+        drawn|=1u<<track;
+        log_event("std_aura_draw",track,iai_body_tracks[track].entry,10*(name[pos+3]-'0')+name[pos+4]-'0',0);
         return;
     }
-    if (kind!=2) return;
-    for (unsigned i=0;i<IAI_BODY_SEGMENTS;++i) {
+    if(kind!=2)return;
+    {
+        unsigned pos=sizeof("effect/rise_ls/btrail00")-3;
+        unsigned i=10u*(name[pos]-'0')+name[pos+1]-'0';
+        if(i>=IAI_BODY_SEGMENTS)return;
         IaiBodyLine *line=iai_body_lines+i;
-        if (line->resource!=resource) continue;
+        if(line->resource!=resource)return;
         void *particle=(void *)(uptr)word(g,0xb0);
         unsigned off=u16(g,0xd4);
         if (!particle || byte(particle,125)!=2 || off<0x80 || off>0x300 || !line->owner) return;

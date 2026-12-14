@@ -37,45 +37,13 @@ typedef struct {
 /* A new counter can start during an older cast's detached tail. */
 static IaiCast iai_casts[2];
 
-static void iai_bind_model(void *resource)
-{
-    const char *name=(const char *)resource+8;
-    if(name[13]=='r' && name[14]>='1' && name[14]<='3'){
-        unsigned rank=name[14]-'0';
-        for(unsigned i=0;i<3;i++){
-            char path[]="effect/lsstd/r1f50_00_p";
-            path[14]=name[14];path[16]=iai_layers[i].path[16];path[17]=iai_layers[i].path[17];
-            if(name[19]<'0'||name[19]>'5'||name[20]<'0'||name[20]>'9')break;
-            path[19]=name[19];path[20]=name[20];
-            unsigned age=10*(name[19]-'0')+name[20]-'0';
-            if(age<iai_layers[i].life && world_resource_path(name,path)){
-                iai_models[rank*92+iai_layers[i].first_model+age].resource=resource;
-                return;
-            }
-        }
-    }
-    unsigned end=sizeof("effect/rise_ls/f50_e")-1;
-    if (name[end]<'0' || name[end]>'5' || name[end+1]<'0' || name[end+1]>'9') return;
-    unsigned age=10*(name[end]-'0')+name[end+1]-'0';
-    for (unsigned i=0;i<3;++i) {
-        const IaiLayer *layer=iai_layers+i;
-        if (age>=layer->life) continue;
-        char path[sizeof("effect/rise_ls/f50_e00")];
-        for (unsigned j=0;j<sizeof(path);++j) path[j]=layer->path[j];
-        path[end]=name[end]; path[end+1]=name[end+1];
-        if (world_resource_path(name,path)) {
-            iai_models[layer->first_model+age].resource=resource;
-            return;
-        }
-    }
-}
-
+#include "std_iai_index.inc"
 static void iai_prepare_model(void *generator,void *resource)
 {
     if (!resource) return;
-    for (unsigned index=0;index<sizeof(iai_models)/sizeof(iai_models[0]);++index) {
-        IaiModel *model=iai_models+index;
-        if (model->resource!=resource) continue;
+    {
+        IaiModel *model=std_iai_model((const char *)resource+8,0);
+        if (!model || model->resource!=resource) return;
         void *p=(void *)(uptr)word(generator,0xb0);
         if (!p || !model->serial) return;
         float yaw=(short)model->pose.heading*(6.283185307f/65536.f);
@@ -133,63 +101,11 @@ static uptr stock_body_emit(void *actor,unsigned uid,const float *point,unsigned
 #include "body_sacred.inc"
 #endif
 
-static int iai_bank_ready(void)
-{
-    void *manager = *(void **)(main_base + 0x18509e8);
-    if (!manager || manager != *(void **)(main_base + 0x188a0d4)) return 0;
-    if (iai_handle && manager == iai_manager) return 1;
-    if(iai_manager!=manager){iai_handle=0;iai_manager=0;}
-    if (iai_failed) return 0;
-    if (!iai_arc) {
-        void *loader = *(void **)(main_base + 0x2126a64);
-        if (!loader) return 0;
-        uptr *vt = *(uptr **)loader;
-        iai_arc = ((void *(*)(void *,void *,const char *,unsigned))vt[0x30/4])
-            (loader,(void *)(main_base+0x2124df0),"arc/forge/rise_ls_vfx_std",1);
-        if (!iai_arc) return 0;
-    }
-    unsigned flags = byte(iai_arc,0x50);
-    if (flags & 0x50) { iai_failed=1; log_event("iai_stock_arc_failed",flags,0,0,0); return 0; }
-    if (!(flags & 1)) return 0;
-    unsigned count = word(iai_arc,0x68);
-    void **children = *(void ***)((uptr)iai_arc+0x64);
-    void *pel = 0;
-    if (!children) return 0;
-    for (unsigned i=0; i<count; ++i) {
-        void *r=children[i];
-        if (!r) return 0;
-        unsigned state=byte(r,0x50);
-        if (state & 0x50) { iai_failed=1; log_event("iai_stock_child_failed",i,state,0,0); return 0; }
-        if (!(state & 1)) return 0;
-        std_bind(r);
-        iai_bind_model(r);
-#ifdef IAI_STOCK_BODY
-        iai_body_bind(r);
-#endif
-#ifdef IAI_STOCK_SACRED
-        sacred_body_bind(r);
-#endif
-        if (word(r,0)==main_base+0x175261c && world_resource_path((char *)r+8,"effect/pel/pl/rise_ls_vfx_std")) pel=r;
-    }
-    for (unsigned i=0; i<sizeof(iai_models)/sizeof(iai_models[0]); ++i) {
-        if (!iai_models[i].resource) {
-            log_event("iai_missing_model",i,count,0,0);
-            iai_failed=1;
-            return 0;
-        }
-    }
-    if (!pel || word(manager,0)!=main_base+0x1731534) return 0;
-    iai_handle=((void *(*)(void *,void *))(main_base+0x3268d8))(manager,pel);
-    if (!iai_handle || word(iai_handle,4)>=word(manager,0x5c)) { iai_handle=0; return 0; }
-    iai_manager=manager;
-    log_event("iai_stock_ready",count,word(iai_handle,4),0,0);
-    return 1;
-}
-
+#include "std_quest_bank.inc"
 static uptr iai_emit(void *actor,unsigned uid,const IaiPose *pose,float frame,unsigned serial,unsigned first)
 {
     uptr effect=stock_body_emit(actor,uid,pose->point,pose->heading);
-    log_event(first?"iai_stock_emit":"iai_stock_age",uid,(unsigned)(frame*1000),effect,serial);
+    if(first)log_event("iai_stock_emit",uid,(unsigned)(frame*1000),effect,serial);
     return effect;
 }
 

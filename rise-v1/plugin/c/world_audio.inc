@@ -8,34 +8,12 @@ static unsigned world_audio_range_source=~0u;
 static void *world_audio_archive,*world_audio_request;
 static unsigned world_audio_failed,world_audio_ready;
 #if ML_WORLD_PRESENTATION && ML_WORLD_STYLE_ENHANCED
-static void *world_native_audio_request(void **archive,const char *path,const char *request_path)
-{
-    if(!*archive){
-        void *manager=*(void **)(main_base+0x2126a64);if(!manager)return 0;
-        uptr *vt=*(uptr **)manager;
-        *archive=((void *(*)(void *,void *,const char *,unsigned))vt[0x30/4])
-            (manager,(void *)(main_base+0x2124df0),path,1);
-        if(!*archive)return 0;
-    }
-    void *loaded=*archive;
-    if((byte(loaded,0x50)&0x51)!=1)return 0;
-    unsigned count=word(loaded,0x68);
-    void **resources=*(void ***)((uptr)loaded+0x64);
-    if(!resources)return 0;
-    for(unsigned i=0;i<count;++i){
-        void *r=resources[i];
-        if(r&&word(r,0)==main_base+0x1794210&&(byte(r,0x50)&0x51)==1&&
-           world_resource_path((const char *)r+8,request_path))
-            return r;
-    }
-    return 0;
-}
-
+#include "std_core_bank.inc"
 
 /* MOT160 EPV expansion and SpacingShell loop. Scope the GU stop to this field. */
 static void rise_field_audio_tick(void *actor)
 {
-    static void *archive,*request,*owner,*sound_manager;
+    static void *request,*owner,*sound_manager;
     static unsigned serial,phase,channel;
     static _Alignas(16) float point[4];
     void *manager=*(void **)(main_base+0x1896f5c);
@@ -50,7 +28,7 @@ static void rise_field_audio_tick(void *actor)
         owner=0;
     }
     if(!live || !manager)return;
-    if(!request)request=world_native_audio_request(&archive,"arc/forge/rise_harvest_audio",
+    if(!request)request=std_sound_request(STD_FIELD,
                                                  "sound/se/forge/rise_harvest/snd_field");
     if(!owner){
         owner=actor; serial=world_harvest.cast_serial; sound_manager=manager; phase=0;
@@ -73,11 +51,10 @@ static void rise_field_audio_tick(void *actor)
 
 #include "rise_longsword_audio.h"
 #include "rise_scroll_audio.h"
-static void *rise_ls_extra_archive,*rise_ls_extra_request;
+static void *rise_ls_extra_request;
 static void rise_contact_audio_ready(void)
 {
-    if(!rise_ls_extra_request)rise_ls_extra_request=world_native_audio_request(&rise_ls_extra_archive,
-        "arc/forge/rise_ls_extra","sound/se/forge/rise_ls_extra/snd_extra");
+    if(!rise_ls_extra_request)rise_ls_extra_request=std_sound_request(STD_EXTRA,"sound/se/forge/rise_ls_extra/snd_extra");
 }
 #ifdef RISE_SE_TEMPERED_START
 static struct {
@@ -229,12 +206,12 @@ static void rise_contact_audio(void *a,const float *point,unsigned kind,unsigned
     play(sm,bus,rise_ls_extra_request,variant,a,point,a);
     log_event("rise_contact_audio",id,shell?475960747u:177326726u,first,variant);
 }
-static void *world_rise_audio_archive,*world_rise_audio_request;
+static void *world_rise_audio_request;
 static struct {void *owner;u32 epoch,motion,bind,cursor,rng;} world_rise_audio;
 
 /* Sunbreak raises the three one-shots when it spends each spirit level.
  * Tying them to the payment also covers levelling during a step or a hold. */
-static void *world_sacred_sound_archive,*world_sacred_sound_request;
+static void *world_sacred_sound_request;
 static void world_sacred_charge_audio(void *a,unsigned level)
 {
     if(level<1||level>3||!world_sacred_sound_request)return;
@@ -251,12 +228,10 @@ static void world_rise_audio_until(void *a,float frame)
     rise_weapon_branch_audio(a);
 #endif
     if(!world_sacred_sound_request)
-        world_sacred_sound_request=world_native_audio_request(&world_sacred_sound_archive,
-            "arc/forge/rise_sacred_charge","sound/se/forge/rise_charge/snd_charge");
+        world_sacred_sound_request=std_sound_request(STD_CHARGE,"sound/se/forge/rise_charge/snd_charge");
     if(!world_rise_audio_request){
-        world_rise_audio_request=world_native_audio_request(&world_rise_audio_archive,
-            "arc/forge/rise_longsword","sound/se/forge/rise_ls/snd_rise_ls");
-        if(!world_rise_audio_request)return;
+        world_rise_audio_request=std_sound_request(STD_ATTACK,"sound/se/forge/rise_ls/snd_rise_ls");
+        if(!world_rise_audio_request && !(std_core_failed&(1u<<STD_ATTACK)))return;
     }
     enum { STEP_CUE=WORLD_DRAW_DOUBLE_SLOT-WORLD_SACRED_FIRST_SLOT+1,
            SHEATHE_CUE=STEP_CUE+WORLD_SACRED_STEP_LAST_SLOT-WORLD_SACRED_STEP_FIRST_SLOT+1 };
@@ -347,7 +322,14 @@ static void world_rise_audio_until(void *a,float frame)
         ){
             rise_contact_audio_ready();
             bank=rise_ls_extra_request;
-            if(!bank){--world_rise_audio.cursor;break;}
+        }
+        /* Don't let a missing EXTRA cue pin the cursor ahead of working
+           ATTACK cues. Retry a pending request only near its own key. */
+        if(!bank){
+            if((std_core_failed&(1u<<STD_EXTRA)) || frame>=cue->frame+2.f ||
+               !world_rise_audio_request)continue;
+            --world_rise_audio.cursor;
+            break;
         }
         unsigned request=cue->first+r%cue->count;
         if(prop){
@@ -359,7 +341,7 @@ static void world_rise_audio_until(void *a,float frame)
             *last=request;
         }
         /* Keep WEL swings on Spirit branches. The debit owns its one EPV cue. */
-        if(u16(a,STATE)==16 &&
+        if(rise_ls_extra_request&&u16(a,STATE)==16 &&
            (motion==0x568||motion==0x56a||motion==0x56c||motion==0x57f||motion==0x529||
             motion==0x582||motion==0x583||motion==WORLD_RECKONING_MOTION||
             (raw>=0x560&&raw<=0x562)||motion==0x599||motion==0x59b||motion==0x59d||

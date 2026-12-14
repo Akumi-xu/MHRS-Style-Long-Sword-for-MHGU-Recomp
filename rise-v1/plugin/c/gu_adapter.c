@@ -108,6 +108,7 @@ extern unsigned ml_ls_drawn_attacks_active(u32);
 extern unsigned ml_ls_drawn_walk_stopping(u32);
 extern unsigned ml_ls_private_motion(u32,unsigned);
 static unsigned rise_ls_control_mode, rise_ls_blocked_faces;
+static unsigned rise_ls_split_sheathe(unsigned buttons,const void *slot);
 static NativeCall original_hunter_input, original_sword_input;
 enum { LS_JOY_DASH_R=0x40, LS_JOY_DASH_ZR=0x800, LS_JOY_WEAPON=0x8000,
        LS_JOY_Y=0x10, LS_PAD_R=0x200, LS_PAD_ZR=0x800, LS_PAD_VIRTUAL_WEAPON=1u<<31 };
@@ -163,6 +164,10 @@ static void ml_pad_read(void)
     unsigned weapon=raw&0x200u;
 #if ML_WORLD_COMBAT && ML_WORLD_STYLE_ENHANCED
     if(rise_ls_control_mode){
+        /* The Rise command tables sample sPad independently of cJoyData. */
+        if(rise_ls_control_mode==1 && (raw&LS_PAD_R) &&
+           rise_ls_split_sheathe(raw,(const void *)(pad+(u32)index*0xb50)))
+            raw|=0x8000;
         raw &= ~rise_ls_blocked_faces;
         weapon=!(rise_ls_blocked_faces&LS_PAD_VIRTUAL_WEAPON)&&ml_ls_item_weapon_sample(0);
         if(weapon||rise_ls_physical_weapon()==LS_PAD_ZR)raw&=~LS_PAD_ZR;
@@ -1758,6 +1763,7 @@ static unsigned rise_jump_slash_ready(void *actor)
 #include "world_adapter.inc"
 #if ML_WORLD_STYLE_ENHANCED
 #include "rise_travel.inc"
+#include "std_core_exit.inc"
 #endif
 #if ML_WORLD_INPUT_VM
 static u32 world_spirit_request(void *a,u32 state,u32 action,u32 flags)

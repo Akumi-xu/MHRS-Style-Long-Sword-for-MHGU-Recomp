@@ -8,7 +8,13 @@ static u32 std_mix_owner,std_dry_owner;
    steps or voices. Hold the match until the voice slot is recycled. */
 static int std_dry_sound(void *voice,u32 owner,uptr bank){
     static struct {uptr voice,bank;u32 generation;} muted[16];
-    static unsigned next;
+    static unsigned next, used;
+    unsigned generation=word(voice,52);
+    /* A voice may continue past the end of the action. Keep that decision
+       until its slot is recycled. Other actions need no bank name lookup. */
+    for(unsigned i=0;i<used;++i)
+        if(muted[i].voice==(uptr)voice&&muted[i].bank==bank&&muted[i].generation==generation)return 1;
+    if(__atomic_load_n(&std_dry_owner,__ATOMIC_RELAXED)!=owner)return 0;
     const char *path=(const char *)bank+8;
     const char prefix[]="sound/se/pl/wp/swo/";
     for(unsigned i=0;i<sizeof(prefix)-1;i++)
@@ -20,19 +26,17 @@ static int std_dry_sound(void *voice,u32 owner,uptr bank){
         pattern[sizeof(prefix)-1+i]=pattern[sizeof(pattern)-4+i]=digit;
     }
     if(!world_resource_path(path,pattern))return 0;
-    unsigned generation=word(voice,52);
-    for(unsigned i=0;i<16;++i)
-        if(muted[i].voice==(uptr)voice&&muted[i].bank==bank&&muted[i].generation==generation)return 1;
-    if(__atomic_load_n(&std_dry_owner,__ATOMIC_RELAXED)!=owner)return 0;
     muted[next++%16]=(typeof(*muted)){(uptr)voice,bank,generation};
+    if(used<16)++used;
     return 1;
 }
 static void std_mix(void *voice){
     unsigned id=word(voice,16);
     if(id==67||id==1||id==4||id==5||id==7){
         u32 owner=__atomic_load_n(&std_mix_owner,__ATOMIC_RELAXED);
+        if(!owner||word(voice,20)!=owner){std_mix_original(voice);return;}
         uptr bank=word(voice,12);
-        if(owner&&word(voice,20)==owner&&bank&&
+        if(bank&&
            (id==67?world_resource_path((const char *)bank+8,"sound/se/pl/wp/swo/com/snd_wp_swo_com"):
                    std_dry_sound(voice,owner,bank))){
             float dry=real(voice,120),aux=real(voice,140);

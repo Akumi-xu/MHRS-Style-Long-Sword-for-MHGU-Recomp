@@ -18,19 +18,28 @@ static unsigned std_camera_wall(void *a,const float *from,const float *to){
  * already visible ray, without altering the native camera's desired depth. */
 static struct {
     void *actor,*camera;
-    unsigned area,sample;
+    unsigned area,sample,sacred,returning;
     float distance,depth,hold;
 } std_evade_view;
 
+static unsigned world_drawn_evade_slot(void *a);
 static void std_evade_camera(void *camera,void *a){
     const int step=world.move==W_SACRED && w_sacred_is_step(world.source);
+    const int charge=world.move==W_SACRED && (world.source==W_SACRED_CHARGE ||
+                                              world.source==W_SACRED_CHARGE_LOOP);
+    /* The charged release changes clips at F14, before a long return ends. */
+    const int release=world.move==W_SACRED && (world.source==W_SACRED_RELEASE ||
+        world.source==W_SACRED_FINISH || world.source==W_SACRED_FINAL);
     const int evade=step || (world.move==W_SCROLL_SWAP && w_swap_is_evade(world.source)) ||
         world.move==W_FORESIGHT;
     if(!evade && !std_evade_view.actor)return;
+    /* A short release can branch at F20. Finish only the outstanding
+     * return across the follow-up, then hand the camera back immediately. */
+    const int tail=std_evade_view.actor==a && std_evade_view.camera==camera &&
+        std_evade_view.returning && !step && !charge && !release;
     if(!a || world.actor!=(uptr)a || !local_guild(a) || byte(a,AREA)!=world.epoch ||
-       (short)u16(a,HP)<=0 || u16(a,STATE)!=16 ||
-       !(evade || (world.move==W_SACRED && (world.source==W_SACRED_CHARGE ||
-                                            world.source==W_SACRED_CHARGE_LOOP)))){
+       (short)u16(a,HP)<=0 || (u16(a,STATE)!=16 && !(tail && world_drawn_evade_slot(a))) ||
+       !(evade || tail || (std_evade_view.sacred && (charge || release)))){
         if(std_evade_view.camera==camera)std_evade_view.actor=0;
         return;
     }
@@ -47,29 +56,40 @@ static void std_evade_camera(void *camera,void *a){
     __asm__("vsqrt.f32 %0, %1":"=t"(native):"t"(sq));
     if(std_evade_view.actor!=a || std_evade_view.camera!=camera ||
        std_evade_view.area!=world.epoch || sample_sequence-std_evade_view.sample>2 ||
+       (evade && !tail && std_evade_view.sacred!=step) ||
        harvest_abs(depth-std_evade_view.depth)>1){
         std_evade_view.actor=0;
         if(!evade)return;
         std_evade_view=(__typeof__(std_evade_view)){.actor=a,.camera=camera,
-            .area=world.epoch,.sample=sample_sequence,.distance=native,.depth=depth};
+            .area=world.epoch,.sample=sample_sequence,.distance=native,.depth=depth,.sacred=step};
     }
     float dt=real(a,0x1c);
     if(!(dt>0 && dt<=5))dt=0;
     if(std_evade_view.sample==sample_sequence)dt=0;
     std_evade_view.sample=sample_sequence;
+    /* A reversal can cross the same obstruction on every step. Keep the
+     * shortest safe ray through the chain and brief gaps between steps. */
+    if(step)std_evade_view.hold=10;
+    if(release || tail)std_evade_view.hold=0;
+    std_evade_view.returning=release || tail;
     float gap=native-std_evade_view.distance;
+    if(std_evade_view.returning && gap<=.5f){
+        std_evade_view.actor=0;
+        std_evade_view.returning=0;
+        return;
+    }
     if(gap<=0){
-        if(gap< -2)std_evade_view.hold=3;
+        if(gap< -2 && std_evade_view.hold<3)std_evade_view.hold=3;
         std_evade_view.distance=native;
         return;
     }
-    if(std_evade_view.hold>0)std_evade_view.hold-=dt;
-    else{
+    if(!step && std_evade_view.hold>0)std_evade_view.hold-=dt;
+    else if(!step){
         float advance=gap*.16f;
         if(advance>depth*.022f)advance=depth*.022f;
         std_evade_view.distance+=advance*dt;
     }
-    if(native-std_evade_view.distance<.5f){std_evade_view.distance=native;return;}
+    if(native-std_evade_view.distance<.5f && !step){std_evade_view.distance=native;return;}
     float ratio=std_evade_view.distance/native;
     for(unsigned i=0;i<3;i++)
         set_real(camera,0x40+4*i,real(camera,0x60+4*i)+ray[i]*ratio);

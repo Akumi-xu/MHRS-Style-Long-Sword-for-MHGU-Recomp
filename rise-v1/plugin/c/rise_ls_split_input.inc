@@ -12,6 +12,25 @@ static void *rise_ls_input_owner;
 
 extern _Bool forge_graphics_isMenuOpen(void);
 
+static unsigned rise_ls_can_sheathe(void *actor,unsigned buttons)
+{
+    return (byte(actor,DRAWN)&1) && (buttons&LS_PAD_R) &&
+        !(buttons&(SCROLL_PAD_L|0x400u|SCROLL_PAD_MENU)) &&
+        !(u16(actor,STATE)==1&&(u16(actor,ACTION)==2||u16(actor,ACTION)==3));
+}
+
+static unsigned rise_ls_split_sheathe(unsigned buttons,const void *slot)
+{
+    if(buttons&(LS_PAD_ZR|SCROLL_PAD_FACE|SCROLL_PAD_B))return 0;
+    void *a=world_scroll_actor();
+    if(!a||!rise_ls_can_sheathe(a,buttons)||word(a,0x13c8)||(int16_t)u16(a,HP)<=0||
+       world_scroll_menu_open()||forge_graphics_isMenuOpen())return 0;
+    /* Polling can precede hunter input. A dash held through draw has no edge. */
+    return (word(slot,0x1e0)&LS_PAD_R) ||
+        (rise_ls_input.actor==a && rise_ls_input.area==byte(a,AREA) &&
+         rise_ls_input.split && rise_ls_input.sheathe);
+}
+
 static u32 rise_ls_hunter_input(void *actor,u32 b,u32 c,u32 d)
 {
     const uptr pad=word((void *)main_base,0x2126888);
@@ -46,8 +65,7 @@ static u32 rise_ls_hunter_input(void *actor,u32 b,u32 c,u32 d)
         rise_ls_input.sheathe=0;
     }
 
-    if(!split||!drawn||!(buttons&physical_dash)||(buttons&menu_buttons)||
-       (u16(actor,STATE)==1&&(u16(actor,ACTION)==2||u16(actor,ACTION)==3)))
+    if(!split||!rise_ls_can_sheathe(actor,buttons))
         rise_ls_input.sheathe=0;
     else if((presses&physical_dash)&&!(buttons&physical_weapon))
         rise_ls_input.sheathe=1;
