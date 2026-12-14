@@ -222,9 +222,14 @@ static WDecision w_sacred_step(WState *s,const WObservation *o,unsigned new_samp
             return d;
         }
         /* Release can buffer from F7 and becomes executable on F32. */
-        if(releasing&&pose>=WORLD_SACRED_MANUAL_BUFFER)s->sacred_release=1;
+        if(releasing&&pose>=WORLD_SACRED_MANUAL_BUFFER){
+            if(!s->sacred_release)s->sacred_follow_direction=s->heading;
+            if(b->magnitude>=50)s->sacred_follow_direction=b->input_heading;
+            s->sacred_release=1;
+        }
         if(s->sacred_release&&pose>=WORLD_SACRED_MANUAL_OPEN){
             s->sacred_frame=0;s->sacred_release=0;
+            s->heading=s->sacred_follow_direction;
             return w_sacred_motion(s,W_SACRED_MANUAL,6);
         }
         if(b->motion_finished||b->animation_frame>=w_clip(s->source)->length-1){
@@ -253,11 +258,15 @@ static WDecision w_sacred_step(WState *s,const WObservation *o,unsigned new_samp
         }
         if(releasing){
             s->sacred_step_queued=0;
-            if(stepping&&pose<WORLD_SACRED_STEP_RELEASE_BUFFER)return d;
+            /* Preserve the stick at release through the step lockout.
+             * A later deliberate aim wins, neutral does not erase it. */
+            if(!s->sacred_release)s->sacred_follow_direction=s->heading;
+            if(b->magnitude>=50)s->sacred_follow_direction=b->input_heading;
             s->sacred_release=1;
+            if(stepping&&pose<WORLD_SACRED_STEP_RELEASE_BUFFER)return d;
             if(stepping&&pose<WORLD_SACRED_STEP_RELEASE)return d;
             s->sacred_frame=0;
-            if(b->magnitude>=50)s->heading=b->input_heading;
+            s->heading=s->sacred_follow_direction;
             return w_sacred_motion(s,W_SACRED_RELEASE,10);
         }
         if((pressed&ML_B)&&b->held==(ML_R|ML_B)&&b->magnitude>=50&&o->grounded&&pose>=step_buffer){

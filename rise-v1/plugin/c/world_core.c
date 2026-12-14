@@ -454,7 +454,7 @@ static WDecision enter(WState *s,const WObservation *o,unsigned move,unsigned ma
     if(iai_sheathe)
         s->heading=ml_iai_pose_heading(s->heading,(unsigned)o->base.animation_frame);
 #endif
-    if(o->base.magnitude>=50&&move!=W_SMALL&&move!=W_BIG&&move!=W_THRUST&&move!=W_SACRED&&
+    if(o->base.magnitude>=50&&move!=W_SMALL&&move!=W_BIG&&move!=W_THRUST&&
        move!=W_DOWN&&move!=W_RISE&&move!=W_LAND&&move!=W_AIR)
         s->heading=o->base.input_heading;
     if(o->base.magnitude>=50 && (move==W_AIR || (ML_WORLD_STYLE_ENHANCED && (move==W_BIG || move==W_SMALL)))){

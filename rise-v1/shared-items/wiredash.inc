@@ -99,6 +99,9 @@ static struct {
     uint16_t evade_heading, land_heading, land_basis;
 #ifndef RISE_LS_ITEMS
     uint16_t air_turn_start, air_turn_target;
+#else
+    uint16_t wirefall_sword_yaw, wirefall_spirit_yaw;
+    bool wirefall_wait_stick;
 #endif
     bool evade, pending_swap, pivot_checked;
     bool airborne, ground_wirefall, wait_cast, aim_lifted, natural_land;
@@ -537,6 +540,9 @@ static bool start_wirefall(Word actor, bool ground, bool front_hit)
     if (bug >= WIREBUG_COUNT || !contains_motion_set(actor, clips, sizeof(clips) / sizeof(*clips))) return false;
     /* With a neutral stick, escape away from the blow in both variants. */
     uint16_t heading = input_heading(actor);
+#ifdef RISE_LS_ITEMS
+    wiredash.wirefall_wait_stick = FIELD(uint16_t, actor, STICK_MAGNITUDE) < 50;
+#endif
     if (front_hit && FIELD(uint16_t, actor, STICK_MAGNITUDE) < 50) heading += 32768u;
     stop_wirefall_recovery_clock(actor);
     wiredash.gravity = FIELD(float, actor, GRAVITY);
@@ -677,9 +683,18 @@ static void update_wirefall_flight(Word actor, float frame, unsigned pressed, un
         /* MOT 131 buffers both draws to F30, axe first. Stand MOT 55 checks
            touchdown first, then sword and axe from F0. Air MOT 55 buffers axe F20–40. */
         bool delay_axe = looping && !ground_loop;
-        if (wire_air_spirit_or_axe_pressed(pressed, held) && (!delay_axe || frame >= 20.f))
+        if (wire_air_spirit_or_axe_pressed(pressed, held) && (!delay_axe || frame >= 20.f)) {
             wiredash.follow |= WIRE_FOLLOW_AXE;
-        if (pressed & PAD_X) wiredash.follow |= WIRE_FOLLOW_SWORD;
+#ifdef RISE_LS_ITEMS
+            wiredash.wirefall_spirit_yaw = input_heading(actor);
+#endif
+        }
+        if (pressed & PAD_X) {
+            wiredash.follow |= WIRE_FOLLOW_SWORD;
+#ifdef RISE_LS_ITEMS
+            wiredash.wirefall_sword_yaw = input_heading(actor);
+#endif
+        }
         bool sword = (wiredash.follow & WIRE_FOLLOW_SWORD) && (looping || frame >= 30.f);
         bool axe = (wiredash.follow & WIRE_FOLLOW_AXE) && frame >= (delay_axe ? 40.f : looping ? 0.f : 30.f);
         unsigned action = 0;
@@ -687,8 +702,22 @@ static void update_wirefall_flight(Word actor, float frame, unsigned pressed, un
         else if (axe) action = AIR_SHEATHED_AXE_ACTION;
         else if (sword) action = AIR_SWORD_SLASH;
 #ifdef RISE_LS_ITEMS
-        /* Use the same Long Sword action and back-mount handoff as Wiredash. */
-        bool attack_started = action && ml_ls_common_jump(actor, action != AIR_SWORD_SLASH);
+        /* A buffered X and spirit draw can have different stick directions.
+           Prefer the live stick at dispatch, retaining the tap on release. */
+        bool attack_started = false;
+        if (action) {
+            bool spirit = action != AIR_SWORD_SLASH;
+            uint16_t yaw = spirit ? wiredash.wirefall_spirit_yaw : wiredash.wirefall_sword_yaw;
+            if (FIELD(uint16_t, actor, STICK_MAGNITUDE) >= 50) yaw = input_heading(actor);
+            uint16_t old = FIELD(uint16_t, actor, HEADING);
+            uint16_t target = FIELD(uint16_t, actor, ADVANCE_TARGET_HEADING);
+            face_heading(actor, yaw);
+            attack_started = ml_ls_common_jump(actor, spirit);
+            if (!attack_started) {
+                face_heading(actor, old);
+                FIELD(uint16_t, actor, ADVANCE_TARGET_HEADING) = target;
+            }
+        }
 #else
         bool attack_started = action && start_air_follow_from(actor, action, false, true);
 #endif
@@ -944,6 +973,19 @@ static void update_wiredash(Word actor)
     if (wiredash.phase == DASH_CAST || wiredash.phase == DASH_PULL || wiredash.phase == DASH_FALL)
         wiredash.camera_age += step;
     if (wiredash.phase == DASH_WIREFALL_CAST) {
+#ifdef RISE_LS_ITEMS
+        /* ZL+B is read before GU updates the hunter's stick. Catch a
+           simultaneous tilt without reopening steering throughout MOT130. */
+        if (wiredash.wirefall_wait_stick && frame <= 2.f &&
+            FIELD(uint16_t, actor, STICK_MAGNITUDE) >= 50) {
+            wiredash.wirefall_wait_stick = false;
+            uint16_t yaw = input_heading(actor);
+            face_heading(actor, yaw);
+            float speed = wire_length(FIELD(float, actor, VELOCITY), 0.f, FIELD(float, actor, VELOCITY + 8));
+            FIELD(float, actor, VELOCITY) = hopper_sine(yaw) * speed;
+            FIELD(float, actor, VELOCITY + 8) = hopper_sine(yaw + 16384u) * speed;
+        }
+#endif
         /* MOT 130 has no command or landing transitions before completion. */
         if (frame >= 29.f && dash_stage_blended(actor, DASH_WIREFALL_FLIGHT, WIREFALL_FLIGHT_SLOT,
                 wiredash.ground_wirefall ? 10 : 0))

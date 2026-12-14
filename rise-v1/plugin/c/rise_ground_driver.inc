@@ -126,6 +126,8 @@ static WDecision rise_follow(WState *s,const WObservation *o,const RiseCommand *
     case RISE_FORESIGHT:case RISE_SHEATHE:{
         WDecision d=enter(s,o,r->dest==RISE_FORESIGHT?W_FORESIGHT:W_SHEATHE,r->keys);
         if(r->dest==RISE_SHEATHE&&turn)d.heading=s->heading=heading;
+        else if(d.move==W_SACRED && b->magnitude<50 && s->silk_follow_magnitude>=50)
+            d.heading=s->heading=s->silk_follow_heading;
         if(r->state==RISE_FOLLOWUP_THRUST_NODE)d.blend=r->dest==RISE_FORESIGHT?20:10;
         if(r->state==RISE_SPIRIT_UPPER_NODE)d.blend=r->dest==RISE_FORESIGHT?20:10;
         if(r->state==108||r->state==111||r->state==125||r->state==155||spirit_one||
@@ -396,7 +398,7 @@ static WDecision rise_ground_step(WState *s,const WObservation *o,unsigned state
             }
             if(rise_follow_stage(frame,rise_follow_start(r,fade_action),r->pre,r->end)){
                 s->rise_pending=i+1;
-                if(r->dest==RISE_ROLL||r->dest==RISE_RECKON||state==147||rise_landing_turn(r)){
+                if(r->dest==RISE_ROLL||r->dest==RISE_SHEATHE||r->dest==RISE_RECKON||state==147||rise_landing_turn(r)){
                     s->silk_follow_heading=b->input_heading;
                     s->silk_follow_magnitude=b->magnitude;
                 }

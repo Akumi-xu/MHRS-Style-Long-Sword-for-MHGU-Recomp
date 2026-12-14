@@ -24,6 +24,24 @@ static u32 world_attack_shape_ready(void *attack)
 static unsigned world_detected_attack;
 #if ML_WORLD_STYLE_ENHANCED
 static void world_sacred_counter_feedback(void *a);
+/* The outer capsule can win before the same collider reaches GU's body.
+ * The automatic counter rebinds once and clears the generic detector. */
+static struct {
+    void *actor,*attack;
+    unsigned area,owner,id,type,generation,source;
+} sacred_contact;
+
+static unsigned sacred_contact_matches(void *a,void *attack)
+{
+    if(a!=sacred_contact.actor || attack!=sacred_contact.attack ||
+       world.move!=W_SACRED || world.actor!=(uptr)a || world.epoch!=sacred_contact.area ||
+       byte(a,AREA)!=world.epoch || u16(a,STATE)!=16 || u16(a,ACTION)!=w_action(W_SACRED) ||
+       word(attack,0xc)!=sacred_contact.owner || u16(attack,0x34)!=sacred_contact.id ||
+       byte(attack,0x3a)!=sacred_contact.type)return 0;
+    unsigned age=bind_generation-sacred_contact.generation;
+    if(world.source==sacred_contact.source)return age==0;
+    return sacred_contact.source==W_SACRED_CLOSE && world.source==W_SACRED_AUTO && age<=1;
+}
 #endif
 static void world_detector_clear(void)
 {
@@ -139,8 +157,11 @@ static void world_detect_attack(void *manager,void *attack,void *a)
                     if(sacred){
                         float x=real(a,0x40),y=real(a,0x44),z=real(a,0x48);
                         const float body[12]={x,y,z,0,x,y+50,z,0,120,0,0,0};
-                        if(((unsigned (*)(const void *,const void *,void *))(main_base+fn))(shape,body,contact))
+                        if(((unsigned (*)(const void *,const void *,void *))(main_base+fn))(shape,body,contact)){
+                            sacred_contact=(__typeof__(sacred_contact)){a,attack,world.epoch,
+                                word(attack,0xc),u16(attack,0x34),byte(attack,0x3a),bind_generation,world.source};
                             world_counter_accept(a,byte(attack,0x3a));
+                        }
                         break;
                     }
 #endif
@@ -204,12 +225,18 @@ static u32 world_player_query(void *manager,void *attack,void *a)
         w_swap_is_start(world.source) && world.epoch==byte(a,AREA) && u16(a,STATE)==16 &&
         u16(a,ACTION)==w_action(world.move) && u16(a,MOTION)==0x500+world.slot &&
         frame>=0.f && frame<WORLD_REDIRECTION_FRAMES+1.f && (byte(attack,0x10)==1||byte(attack,0x6e)==1);
-    unsigned cursor=(parry||redirect)?byte(a,0x31e8):0;
+    unsigned sacred=!byte(a,0x31e0) && sacred_contact_matches(a,attack);
+    unsigned cursor=(parry||redirect||sacred)?byte(a,0x31e8):0;
 #endif
     u32 result=world_original_player_query(manager,attack,a);
 #if ML_WORLD_STYLE_ENHANCED
     /* 378b00 appends a contact ID through 370758. The cursor changes only
      * on a contact recorded in the real body query, including projectiles. */
+    if(sacred && cursor!=byte(a,0x31e8) && byte(a,0x31e0) &&
+       (int16_t)u16(a,0x321c)>=0 && world_counter_type(byte(a,0x3216))){
+        *(unsigned char *)((uptr)a+0x31e0)=0;
+        log_event("sacred_block_contact",world.source,sacred_contact.id,(unsigned)real(a,FRAME),bind_generation);
+    }
     if(redirect && cursor!=byte(a,0x31e8) && ml_ls_common_evade_contact(a)){
         if(world_redirection_actor!=a || world_redirection_generation!=bind_generation){
             world_redirection_actor=a;world_redirection_generation=bind_generation;

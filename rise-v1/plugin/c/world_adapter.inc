@@ -1011,6 +1011,10 @@ static void world_commit(void *a,WDecision d)
         world_kick_helm_owns_contact(a);
 #endif
     world_cleanup(a,keep_hit);ml_reset(&controller);
+#if ML_WORLD_STYLE_ENHANCED
+    if(d.kind!=W_MOTION || d.move!=W_SACRED || d.source!=W_SACRED_AUTO)
+        sacred_contact.actor=0;
+#endif
     ++submitting;
     if(d.kind==W_ENTER||d.kind==W_MOTION){
         log_event("world_source_transition",(u32)(uptr)a,w_source(u16(a,MOTION)),d.source,(u32)(real(a,FRAME)*1000));
