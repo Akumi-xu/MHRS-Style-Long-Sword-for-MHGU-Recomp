@@ -2638,6 +2638,7 @@ static void rise_air_spirit_hit_step(void *actor)
     }
 }
 #endif
+#include "std_roll_follow.inc"
 static u32 update(void *a,u32 b,u32 c,u32 d,NativeCall original)
 {
     if(update_depth)return original(a,b,c,d);
@@ -2693,6 +2694,7 @@ static u32 update(void *a,u32 b,u32 c,u32 d,NativeCall original)
 #if ML_WORLD_STYLE_ENHANCED
     --update_depth;
     u32 result=original(a,b,c,d);
+    if(original==original_common1 && o.native_action==6)std_roll_follow(a,&o);
     world_dividing_hit_tick(a);
     rise_air_spirit_hit_step(a);
     rise_jump_slash_hit_step(a);

@@ -2,7 +2,7 @@
 >
 > My friend [CDD0321](https://github.com/CDD0321/MHGU-WORLD-STYLE-LONG-SWORD) has taken over development of the World-Style Long Sword.
 
-# 崛起风格太刀 / Rise-Style Long Sword v1.3.0-Recomp
+# 崛起风格太刀 / Rise-Style Long Sword v1.31.0-Recomp
 
 **安卓用户请注意**　除 [morerokk/MHGURecomp](https://github.com/morerokk/MHGURecomp) 外，其他安卓版本请下载**完整版**。两版功能相同，只装一份。
 
@@ -10,22 +10,24 @@
 
 | 下载 / Download | 如何选择 / Which to use |
 | --- | --- |
-| [完整版 / Full · 32 MiB](https://github.com/Akumi-xu/MHRS-Style-Long-Sword-for-MHGU-Recomp/releases/download/v1.3.0-Recomp/MHRS-Style-Long-Sword-v1.3.0-Recomp-Full.zip) | 已合并 23 个 ARC，不依赖运行时合并。 / Includes 23 pre-merged archives. No runtime merging required. |
-| [ARC 裁剪版 / ARC Trimmed · 11.3 MiB](https://github.com/Akumi-xu/MHRS-Style-Long-Sword-for-MHGU-Recomp/releases/download/v1.3.0-Recomp/MHRS-Style-Long-Sword-v1.3.0-Recomp-ARC-Trimmed.zip) | 适用于支持 ARC 差分合并的 Recomp。 / For Recomp builds that support ARC merging. |
+| [完整版 / Full · 32 MiB](https://github.com/Akumi-xu/MHRS-Style-Long-Sword-for-MHGU-Recomp/releases/download/v1.31.0-Recomp/MHRS-Style-Long-Sword-v1.31.0-Recomp-Full.zip) | 已合并 23 个 ARC，不依赖运行时合并。 / Includes 23 pre-merged archives. No runtime merging required. |
+| [ARC 裁剪版 / ARC Trimmed · 11.3 MiB](https://github.com/Akumi-xu/MHRS-Style-Long-Sword-for-MHGU-Recomp/releases/download/v1.31.0-Recomp/MHRS-Style-Long-Sword-v1.31.0-Recomp-ARC-Trimmed.zip) | 适用于支持 ARC 差分合并的 Recomp。 / For Recomp builds that support ARC merging. |
 
-[发布页 / Release](https://github.com/Akumi-xu/MHRS-Style-Long-Sword-for-MHGU-Recomp/releases/tag/v1.3.0-Recomp)
+[发布页 / Release](https://github.com/Akumi-xu/MHRS-Style-Long-Sword-for-MHGU-Recomp/releases/tag/v1.31.0-Recomp)
 
-### 1.3 更新
+### 1.31 更新
 
-- 新增冰原式气刃突刺登龙，拔刀按 R+X，分离操作按 ZR+X。飞翔踢登龙保留曙光伤害。突刺命中回气，登龙落地可接见切。
-- 大居合可选崛起式升刃及三段追击，或世界式增伤、失败掉刃及有刃时的第二道追踪刀线。
-- 更新刀光、气焰、招式音效和猎人语音，新增震屏强度及身体特效亮度设置。修复收刀起步延迟、奔跑切书重复动作和部分气刃派生缺失音效与特效的问题。
+- 调整猎人语音，减少重复喊声。登龙和神威解放斩使用勇气语音。
+- 收刀翻滚后更快恢复移动，可提前按 B 连滚或 X 拔刀。
+- 特殊纳刀和神威纳刀支持纳刀研磨。神威解放斩三刀都享受 GU 拔刀术【技】的会心加成，拔刀术【力】和居合术只为首刀增加眩晕与减气。自动、手动反击均无拔刀加成。
+- 更新时请完整替换旧版，插件和 `w07.arc` 必须配套。
 
-### What's new in 1.3
+### What's new in 1.31
 
-- Added Iceborne-style Spirit Thrust into Spirit Helm Breaker. Press R+X with your sword drawn, or ZR+X with split controls. A thrust hit builds gauge, and landing can chain into Foresight Slash. Soaring Kick uses Sunbreak damage.
-- Choose Rise-style Iai Spirit Slash for a level gain and three follow-ups on a successful counter hit, or World-style for increased damage, a second tracking slash with color, and a level lost on failure.
-- Updated blade trails, auras, sounds and hunter voices. Added hit shake and effect brightness settings. Fixed delayed movement while sheathed, repeated swaps while sprinting and missing Spirit Slash cues.
+- Reduced repeated hunter calls. Spirit Helm Breaker and Sacred Sheathe’s finishing cut use the Valor voice cue.
+- Move sooner after a sheathed roll. Tap B or X early to roll again or draw.
+- Special Sheathe and Sacred Sheathe support Challenge Sheath. All three Spirit Release Slash hits get GU’s Critical Draw bonus. Punishing Draw and Sheath Control add stun and exhaust only to the opening cut. Neither Sacred Sheathe counter gets draw bonuses.
+- Replace the entire old mod so the plugin and `w07.arc` match.
 
 ### 安装和设置 / Installation and settings
 
@@ -35,8 +37,8 @@ MHGU 1.4.0 · Recomp + Forge
 
 Close the game, back up your save and remove older versions and conflicting Long Sword movesets. On Windows extract `romfs` to `mods/MHGU_Rise_Longsword/`. On Android use Recomp's ZIP import. Equip a Long Sword and select Rise Style under Change Style/Hunter Arts at the Item Box. Press A for Switch Skills, X for shared settings and L/R to change pages. To uninstall, select a vanilla style, exit and remove the mod.
 
-定版前在 Windows Recomp 0.22.2、Forge 2.0.0 单人环境测试了主要招式。两份正式包未另行实测，安卓和联机尚未验证。
+打包前在 Windows Recomp 0.22.2、Forge 2.0.0 单人任务中测试了翻滚派生、神威三刀和两种反击，并核对了语音触发。未另测正式 ZIP、安卓和联机。
 
-Core moves were tested in single player on Windows Recomp 0.22.2 with Forge 2.0.0 before the version bump. The final ZIPs, Android and multiplayer have not been tested.
+Single-player checks before packaging covered roll follow-ups, all three release hits, both Sacred Sheathe counters and voice triggers on Windows Recomp 0.22.2 with Forge 2.0.0. The final ZIPs, Android and multiplayer were not tested separately.
 
 [源码与构建 / Source and build](rise-v1/BUILD.md) · [GameBanana](https://gamebanana.com/mods/753541) · [早期演示 / Earlier gameplay](https://www.bilibili.com/video/BV11zCBzGEN6/)

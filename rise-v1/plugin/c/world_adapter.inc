@@ -417,7 +417,10 @@ static u32 world_damage(void *a)
            (world.source==W_SERENE_WAIT&&f<180))){
             if(!world_counter_seen){
                 world_counter_seen=1;
-                if(world.source==W_TEMPERED)rise_pad_play(a,13,PAD_COUNTER);
+                if(world.source==W_TEMPERED){
+                    rise_pad_play(a,13,PAD_COUNTER);
+                    rise_hunter_voice(a,2); /* Valor Spirit I GP, 5131 F36 -> F38 */
+                }
                 log_event("rise_silk_counter",(uptr)a,world.source,(u32)f,type);
 #ifdef RISE_SE_PARRY_CONFIRM
                 if(world.source==W_TEMPERED)rise_extra_play(a,RISE_SE_PARRY_CONFIRM,443736745u);
@@ -804,7 +807,17 @@ static void world_hit_tick(void *a,const WEvent *e)
     for(unsigned i=0;i<sizeof(world_hits)/sizeof(*world_hits);++i)
         if(world_hits[i].source==(unsigned)e->hit){hit=world_hits+i;break;}
     if(!hit)return;
+    /* Carry native Critical Draw through Sacred release. Only the opening
+     * HDP row has the signed marker for Punishing Draw / Sheath Control. */
+    unsigned draw=(world.move==W_SMALL && e->hit==84) ||
+        (world.move==W_BIG && (e->hit==86 || e->hit==87)) ||
+        (world.move==W_SACRED && e->hit>=W_SACRED_UNCHARGED_HIT && e->hit<=W_SACRED_THIRD_HIT);
+    uint8_t *weapon=(uint8_t *)((uptr)a+DRAWN);
+    unsigned mark=draw && !(*weapon&8);
+    if(mark)*weapon|=8;
     ((void (*)(void *,u32,u32,u32))(main_base+0x2b7240))(a,0,hit->hit,0);
+    if(mark)*weapon&=~8u;
+    if(draw || world.move==W_SACRED)log_event("rise_iai_draw_chain",e->hit,u16(a,0x30b0),byte(a,0x3076),byte(a,0x3079));
     world_attack_id=u16(a,0x3054);world_attack_actor=(u32)(uptr)a;world_attack_owned=1;
     put(a,0x30a8,hit->shape);
     /* Sunbreak RCOL 36 and Iceborne COL 65, before either route spends colour. */
@@ -817,7 +830,7 @@ static void world_hit_tick(void *a,const WEvent *e)
 #if ML_WORLD_STYLE_ENHANCED
     /* Both the continuous F76 cut and the directed cut open this contact.
      * Ground continuation and the seven delayed shells share one shout. */
-    if(e->hit==W_KICK_HELM_CONTACT&&!rise_helm_shouted){
+    if((helm||e->hit==W_KICK_HELM_CONTACT)&&!rise_helm_shouted){
         rise_helm_shouted=1;
         rise_hunter_voice(a,20);
     }
@@ -1511,6 +1524,10 @@ static unsigned world_bind_pending(void *a,unsigned magnitude)
         ((void (*)(void *,unsigned))(main_base+0x2a2560))(a,0);
     world_physics_begin(a,world.move,magnitude);
     world_bound=1;world_bound_action=w_action(world.move);world_bound_actor=(u32)(uptr)a;
+    /* Check Challenge Sheath once on entry, as GU does on action 1:2. */
+    if((world.move==W_SHEATHE || (world.move==W_SACRED && world.source==W_SACRED_CLOSE)) &&
+       u16(a,STATE)==16 && u16(a,MOTION)==0x500+world.slot)
+        ((void (*)(void *))(main_base+0x2ac990))(a);
 #if ML_WORLD_STYLE_ENHANCED
     if(world.move==W_SCROLL_SWAP&&u16(a,MOTION)==0x500+world.slot){
 #ifdef RISE_SE_TEMPERED_START
@@ -1540,7 +1557,7 @@ static unsigned world_bind_pending(void *a,unsigned magnitude)
         world_evade_spend(a,WORLD_SACRED_STEP_STAMINA);
 #endif
 #if ML_WORLD_AUDIO_PROBE || ML_WORLD_PRESENTATION
-    if(world.move==W_SILK&&world.source==W_KICK_HELM_RISE)rise_helm_shouted=0;
+    if(world.move==W_RISE||(world.move==W_SILK&&world.source==W_KICK_HELM_RISE))rise_helm_shouted=0;
     world_audio_begin(a);
 #endif
 #if ML_WORLD_STYLE_ENHANCED
@@ -2183,6 +2200,7 @@ static unsigned world_preflight(void)
 #if ML_WORLD_INPUT_VM
         {0x2e9d54,0xe92d4ff0u,0xe28db01cu},
 #endif
+        {0x2ac990,0xe92d4010u,0xe1a04000u},
         {0x2a309c,0xe92d4070u,0xe1a04000u},
         {0x64b414,0xe92d48f0u,0xe1a04000u},
         {0x23d80,0xe92d4070u,0xed2d8b02u},

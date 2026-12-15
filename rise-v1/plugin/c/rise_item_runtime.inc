@@ -345,6 +345,22 @@ unsigned ml_ls_sheathe_run(Word actor)
     return FIELD_RUN_ACTION;
 }
 
+unsigned ml_ls_roll_ready(Word actor)
+{
+    return !(FIELD(uint8_t,actor,DRAWN)&1) && !FIELD(uint8_t,actor,PHYSICS_MODE) &&
+        ml_ls_motion_source_slot(actor,FIELD(uint16_t,actor,MAIN_MOTION))==432 &&
+        combat_active(actor) && !weapon_commands_suppressed(actor) &&
+        !scroll_menu_open() && !forge_graphics_isMenuOpen();
+}
+
+void ml_ls_roll_walk(Word actor)
+{
+    unsigned stick=FIELD(uint16_t,actor,STICK_MAGNITUDE);
+    if(stick<FIELD_STICK_MIN)return;
+    unsigned action=stick>=FIELD_STICK_RUN?ml_ls_sheathe_run(actor):FIELD_WALK_ACTION;
+    request_action(actor,2,action);
+}
+
 unsigned ml_ls_finish_moving_sheathe(Word actor,unsigned action)
 {
     if(!ls_native_sheathe_finish)return 0;

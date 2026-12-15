@@ -103,40 +103,30 @@ static void rise_hunter_voice(void *a,unsigned id)
     log_event("rise_hunter_voice",(uptr)a,id,u16(a,MOTION),(unsigned)real(a,FRAME));
 }
 
-static void rise_swing_voice(void *a,unsigned slot)
-{
-    switch(slot){
-    case 55: case 214:
-        rise_hunter_voice(a,20);break;
-    /* Avoid a second call on takeoff, landing, recovery or a linked cut. */
-    case 17: case 20: case 23: case 24: case 25: case 27: case 56: case 58:
-    case 230: case 248: case 249: case 250: case 251:
-        break;
-    case 41: case 46: case 57: case 100: case 209: case 215:
-        rise_hunter_voice(a,2);break;
-    case 47: case 48: case 49: case 50: case 86: case 87: case 88: case 89:
-    case 94: case 96: case 208:
-        rise_hunter_voice(a,3);break;
-    default:rise_hunter_voice(a,1);break;
-    }
-}
+#include "std_hunter_voice.inc"
 
 static void rise_pad_motion_tick(void *actor)
 {
-    static struct {void *owner;unsigned area,slot,bind,played;} track;
+    static struct {void *owner;unsigned area,slot,bind,played;float previous;} track;
     unsigned slot=rise_pad_slot(actor),area=byte(actor,AREA);
     if(track.owner!=actor||track.area!=area||track.slot!=slot||track.bind!=rise_audio_generation){
-        track=(typeof(track)){actor,area,slot,rise_audio_generation,0};
+        track=(typeof(track)){actor,area,slot,rise_audio_generation,0,-1.f};
         if(slot<sizeof(rise_pad_motion)/sizeof(*rise_pad_motion)){
             unsigned raw=*(const uint16_t *)((uptr)actor+MOTION);
-            if(rise_audio_native_motion==5000u+raw-0x500u&&
-               rise_audio_start>rise_pad_motion[slot].frame)track.played=1;
+            if(rise_audio_native_motion==5000u+raw-0x500u){
+                if(rise_audio_start>rise_pad_motion[slot].frame)track.played=1;
+                track.previous=rise_audio_start-.01f;
+            }
         }
+    }
+    float now=real(actor,FRAME);
+    if(now>track.previous){
+        hunter_motion_voice(actor,slot,track.previous,now);
+        track.previous=now;
     }
     if(track.played||slot>=sizeof(rise_pad_motion)/sizeof(*rise_pad_motion))return;
     RisePadMotion key=rise_pad_motion[slot];
     if(!key.type||!(real(actor,FRAME)>=key.frame))return;
     track.played=1;
-    rise_swing_voice(actor,slot);
     rise_pad_play(actor,key.type,key.type==14?PAD_SWING:PAD_FRAME);
 }

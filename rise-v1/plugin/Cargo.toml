@@ -1,6 +1,6 @@
 [package]
 name = "mhw_ls_rebuild"
-version = "1.3.0"
+version = "1.31.0"
 edition = "2024"
 
 [lib]
