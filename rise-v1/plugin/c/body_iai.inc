@@ -140,6 +140,17 @@ static void iai_body_step(IaiBodyRun *run,void *actor,int running,float frame)
         float elapsed=frame-40-track->delay;
         if (elapsed<0 || elapsed>=track->life) continue;
         unsigned age=(unsigned)elapsed;
+#ifdef STD_ORBIT
+        if(run->shared==2){
+            /* Two 32-frame arcs (last four keys clear), then a delayed
+             * plume using the spare part of track 3. No extra wrist trails. */
+            if(t>=5||(t==4&&age>=14)||(t==2&&age>=21))continue;
+            if(t==3){
+                if(age>=42)continue;
+                age+=21;
+            }
+        }else if(track->entry!=4&&age>=(track->entry==1?24u:track->entry==3?14u:track->entry==5?22u:21u))continue;
+#endif
         IaiBodyEmitter *e=run->emit+t;
         if (age<e->next || (!running && (!e->born || track->entry==4))) continue;
         const float *bone=running?world_bone(actor,track->entry==5?8:0):e->basis;
@@ -159,6 +170,15 @@ static void iai_body_step(IaiBodyRun *run,void *actor,int running,float frame)
             point[k]=e->origin[k]+offset;
         }
         point[1]+=key->y;
+#ifdef STD_ORBIT
+        /* Keep the pulse centred on the torso, including the last live
+         * basis during a branch. Its radius grows in the emitter keys. */
+        if(track->entry==1||t==2||(run->shared==2&&t==3)){
+            for(unsigned k=0;k<3;k++)point[k]=bone[12+k];
+            point[1]+=18.f;
+            if(t==0&&!age)stock_body_emit(actor,0x6830,point,0);
+        }
+#endif
         if (track->entry==4) iai_body_ribbon(run,e,key->uid,point,key->spacing);
         else if (key->uid) {
             stock_body_emit(actor,0x6200+key->uid-0x4300,point,0);
@@ -190,8 +210,8 @@ static void stock_iai_body_start(void *actor)
 static void iai_body_tick(void *actor)
 {
     unsigned area=byte(actor,AREA);
-    int big=world_bound && world.move==W_BIG && world.actor==(uptr)actor && world.epoch==area &&
-            (short)u16(actor,HP)>0 && u16(actor,STATE)==16 && u16(actor,ACTION)==248 &&
+    int big=world_bound && world.move==W_BIG && !world.world_iai && world.actor==(uptr)actor && world.epoch==area &&
+            (short)u16(actor,HP)>0 && u16(actor,STATE)==16 && u16(actor,ACTION)==w_action(W_BIG) &&
             u16(actor,MOTION)==0x500+world.slot && (world.counter_success || world_counter_seen);
     float frame=real(actor,FRAME);
     if (big && frame>=40 && frame<50 && iai_body_started!=iai_serial) {

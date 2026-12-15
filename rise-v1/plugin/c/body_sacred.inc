@@ -7,6 +7,9 @@ enum { SB_TRACK_COUNT=sizeof(sb_tracks)/sizeof(sb_tracks[0]) };
 
 typedef struct {
     unsigned group,binding,next,last_age,stopped,origin_mask,seen;
+#ifdef STD_ORBIT
+    unsigned outward,inward;
+#endif
     float begin,stop;
     float root[16],origin[5][3];
 } SacredBodyEvent;
@@ -125,6 +128,10 @@ static void sb_begin(void *a,unsigned group)
     if(!joint)return;
     SacredBodyEvent *e=sb_state.event+(sb_state.next++%8);
     *e=(SacredBodyEvent){.group=group,.binding=bind_generation,.begin=world_elapsed,.origin_mask=1};
+#ifdef STD_ORBIT
+    e->outward=group==300 && world.move==W_FORESIGHT;
+    e->inward=group==300 && world.move==W_SACRED;
+#endif
     for(unsigned k=0;k<16;++k)e->root[k]=joint[k];
     for(unsigned k=0;k<3;++k)e->origin[0][k]=joint[12+k];
     if(group==310)stock_body_emit(a,0x3e51,joint+12,0);
@@ -146,11 +153,12 @@ static void sb_step(void *a,SacredBodyEvent *e,int close,float frame)
     float time=(world_elapsed-e->begin)*60.f;
     if(time<0){e->group=0;return;}
     const float *cog=world_bone(a,0);
+#ifdef STD_ORBIT
+    /* The seated flash and orbit own all charge and step clips. */
+    if(e->group==16000 && !close){e->group=0;return;}
+#endif
     if(e->group==16000 && !e->stopped){
-        int holding=world_bound&&world.actor==(uptr)a&&world.epoch==byte(a,AREA)&&
-            world.move==W_SACRED&&u16(a,STATE)==16&&u16(a,MOTION)==0x500+world.slot&&
-            (world.source==W_SACRED_CHARGE||world.source==W_SACRED_CHARGE_LOOP||w_sacred_is_step(world.source));
-        if(!holding&&(!close || bind_generation!=e->binding || frame>=140.f)){
+        if(!close || bind_generation!=e->binding || frame>=140.f){
             e->stop=time;
             e->stopped=1;
         }else if(cog){
@@ -176,6 +184,11 @@ static void sb_step(void *a,SacredBodyEvent *e,int close,float frame)
         }
         unsigned age=tick-birth;
         if(age>=t->life)continue;
+#ifdef STD_ORBIT
+        if(e->group==300 && t->style==SB_DISTORT)continue;
+        if(e->group==16000 && (t->style!=SB_SPECULAR || age>=30))continue;
+        if((e->group==2001||e->group==2002)&&t->anchor==SB_BIRTH&&age>=14)continue;
+#endif
         const typeof(*sb_keys) *key=sb_keys+t->first+age;
         unsigned bucket=t->delay/2;
         const float *anchor=e->origin[0];
@@ -197,6 +210,26 @@ static void sb_step(void *a,SacredBodyEvent *e,int close,float frame)
             if(t->anchor==SB_LOCAL)delta=e->root[k]*key->offset[0]+e->root[4+k]*key->offset[1]+e->root[8+k]*key->offset[2];
             p[k]=anchor[k]+(t->style==SB_STRIP?0.f:delta);
         }
+#ifdef STD_ORBIT
+        if(e->group==300 && t->style==SB_LIGHT && cog){
+            float u=(age+1.f)/t->life;
+            unsigned cell=age*20/t->life;
+            if(e->outward){
+                /* Foresight leaves a little of its vapor behind the moving
+                 * core. Limit the displacement on a fast backwards step. */
+                for(unsigned k=0;k<3;k++){
+                    float drift=(e->origin[0][k]-cog[12+k])*.28f;
+                    p[k]=cog[12+k]+(drift>62?62:drift< -62?-62:drift);
+                }
+                p[1]+=16.f;
+                stock_body_emit(a,0x6808+cell,p,0);
+                continue;
+            }
+            const float *hand=world_bone(a,8);
+            for(unsigned k=0;k<3;k++)p[k]=cog[12+k]+(hand?u*(hand[12+k]-cog[12+k]):0);
+            if(e->inward)stock_body_emit(a,0x681c+cell,p,0);
+        }
+#endif
         uptr proof=stock_body_emit(a,key->uid,p,0);
         if(proof && !(e->seen&(1u<<t->style))){
             e->seen|=1u<<t->style;
@@ -224,21 +257,6 @@ static void sacred_body_tick(void *a)
             else if(world.source==W_SACRED_AUTO)sb_begin(a,310);
             else if(world.source==W_SACRED_RELEASE && world.sacred_charge<=3)
                 sb_begin(a,2010+(world.sacred_charge>1?world.sacred_charge-1:0));
-        }
-        if(active && world.source==W_SACRED_CHARGE && fresh){
-            unsigned pending=0;
-            for(unsigned i=0;i<8;i++)pending|=sb_state.event[i].group==16000&&!sb_state.event[i].stopped;
-            if(!pending){
-                /* At the first payment the outgoing close can lose its
-                   rank one update before the charge binding arrives. */
-                for(unsigned i=0;i<8;i++){
-                    SacredBodyEvent *e=sb_state.event+i;
-                    if(e->group==16000&&e->stopped&&(world_elapsed-e->begin)*60.f-e->stop<=2.f){
-                        e->stopped=0;e->binding=bind_generation;pending=1;break;
-                    }
-                }
-                if(!pending)sb_begin(a,16000);
-            }
         }
         if(close && !sb_state.close_started && frame>=30.f && frame<140.f){
             sb_begin(a,16000);

@@ -197,7 +197,8 @@ static inline unsigned w_rise_roll_slot(const MLObservation *b)
 #endif
 typedef struct {
     unsigned actor,epoch,sample,held,waiting,ready;
-    float remaining[3];
+    unsigned opening,gauge,debit;
+    float elapsed;
 } WKeys;
 void w_keys_tick(WKeys *keys,const MLObservation *o);
 typedef struct {
@@ -246,7 +247,7 @@ typedef struct {
     float turn_age,turn_duration,turn_fraction;
     float queue_until,hold_seconds,last_frame,helm_cost_seconds,solo_age;
 #if ML_WORLD_STYLE_ENHANCED
-    unsigned iai_counter_hit,foresight_round_buffered;
+    unsigned world_iai,iai_counter_hit,foresight_round_buffered;
     unsigned rise_window_bind,rise_window_motion,rise_pending,rise_fade_action;
     unsigned rise_chord_first,rise_chord_sample;
     float rise_chord_time;

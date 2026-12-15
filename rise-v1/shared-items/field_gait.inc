@@ -111,6 +111,11 @@ static unsigned field_direction_start(Word actor, bool walking)
     return direction ? FIELD_DIRECTION_START + 4 * family + direction - 1 : field_forward_starts[family];
 }
 
+static bool field_stopping(unsigned source)
+{
+    return source>=FIELD_RUN_STOP && source<=FIELD_WALK_STOP_RIGHT;
+}
+
 static bool field_braking(unsigned source)
 {
     return source == FIELD_BRAKE_LEFT || source == FIELD_BRAKE_RIGHT;
@@ -250,7 +255,8 @@ static void bind_field_gait(Word actor, Word *motion, Word *flags, float *blend,
     if (!source || !contains_motion_set(actor, &source, 1)) return;
     unsigned alias = private_motion_slot(actor, source);
     unsigned old_clip = FIELD(uint16_t, actor, MAIN_MOTION);
-    field_gait.idle_start = (old_clip==63 || old_clip==65) && !previous &&
+    field_gait.idle_start = (field_stopping(previous) ||
+        (!previous && (old_clip==1 || old_clip==63 || old_clip==65))) &&
         (action<=FIELD_DASH_ACTION || action==FIELD_LIGHT_WALK_ACTION) &&
         (field_start_family(source)<4 || field_gait_loop(source));
     if (field_gait.idle_start) {
@@ -360,8 +366,21 @@ static Word update_ground_movement(Word actor, Word b, Word c, Word d)
             request_action(actor, 2, FIELD_LIGHT_WALK_ACTION);
     }
 
+    /* Let GU take commands first. Its stop carrier waits for the entire
+       Rise clip before it checks movement again. Re-enter through the same
+       native walk/run/dash actions as a sheathed start. */
     Word result = original_movement(actor, b, c, d);
     if (!field_gait_bound(actor)) return result;
+    if (is_action(actor,2,FIELD_STOP_ACTION) && field_stopping(field_gait.source) &&
+        !radial_owns_input(actor) && !art_modifier_held()) {
+        unsigned stick=FIELD(uint16_t,actor,STICK_MAGNITUDE);
+        if (stick>=FIELD_STICK_MIN) {
+            extern unsigned ml_ls_sheathe_run(Word actor);
+            unsigned next=stick>=FIELD_STICK_RUN ? ml_ls_sheathe_run(actor) : FIELD_WALK_ACTION;
+            request_action(actor,2,next);
+            return result;
+        }
+    }
     select_field_dash_clip(actor);
     unsigned source = field_gait.source;
     unsigned family = field_start_family(source);

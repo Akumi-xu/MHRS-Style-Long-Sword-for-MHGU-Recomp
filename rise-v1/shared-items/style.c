@@ -331,7 +331,7 @@ static unsigned ls_wire_hud=0xffffff;
 #endif
 static unsigned scroll_hud;
 #ifdef RISE_LS_ITEMS
-#include "ls_scroll_hud_data.h"
+#include "std_scroll_tiles.h"
 #else
 #include "scroll_hud_data.h"
 #endif
@@ -563,7 +563,11 @@ static void load_item_hud_texture(void)
             scroll_texture = 0;
             return;
         }
-        for (unsigned i = 0; i < sizeof(scroll_pixels); ++i) pixels[i] = scroll_pixels[i];
+        /* ImGui owns this RGBA buffer. Fill it once on texture creation. */
+        for (unsigned i = 0; i < sizeof(scroll_indices) / sizeof(*scroll_indices); ++i) {
+            const unsigned char *tile = scroll_tiles[scroll_indices[i]];
+            for (unsigned k = 0; k < 32; ++k) pixels[32 * i + k] = tile[k];
+        }
         igRegisterUserTexture(scroll_texture);
     }
 }

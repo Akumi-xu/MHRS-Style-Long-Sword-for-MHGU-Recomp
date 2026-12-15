@@ -186,7 +186,14 @@ static void travel_audio_tick(void *a,float frame)
         rise_pad_play(a,14,PAD_SWING);
     for(unsigned i=0;i<sizeof(rise_travel_cues)/sizeof(*rise_travel_cues);++i){
         const typeof(rise_travel_cues[0]) *cue=rise_travel_cues+i;
-        if(cue->slot!=travel.slot||cue->voice||cue->request>1||
+        if(cue->voice){
+            if(cue->slot==travel.slot&&cue->frame>from&&cue->frame<=frame&&!(played&4u)){
+                played|=4u;
+                rise_hunter_voice(a,cue->request);
+            }
+            continue;
+        }
+        if(cue->slot!=travel.slot||cue->request>1||
            cue->frame<=from||cue->frame>frame||(played&(1u<<cue->request)))continue;
         unsigned request=cue->request?RISE_SE_DASH_PULL:RISE_SE_DASH_CAST;
         if(!recovering&&!cue->request)rise_pad_play(a,14,PAD_SWING);

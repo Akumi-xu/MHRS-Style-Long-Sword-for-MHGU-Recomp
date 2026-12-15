@@ -32,7 +32,9 @@ static void world_silk_follow_capture(void *a,void *target)
         }else if(world_hit==W_KICK_HELM_CONTACT){
             if(world.hit_success||!rank)return;
             world.hit_success=1;kind=W_KICK_HELM_SHELL;count=7;
-            rate=rank==3?5:rank==2?3:2;
+            /* LongSwordShell000/kabutowari_move, distinct from the player table. */
+            static const float helm_power[]={1.f,1.5f,2.5f,4.f};
+            rate=helm_power[rank]*mix_sunbreak_colour[rank];
             for(unsigned i=0;i<count;++i)delay[i]=40+4*i;
         }
     }
@@ -54,7 +56,7 @@ static void world_silk_follow_capture(void *a,void *target)
         unsigned harvest_rank=type==HARVEST_SERENE?rank:world_harvest_live_rank(a);
         /* The original successful Iai pays its color in the blade callback.
          * GU delivers this contact before our next controller tick pays it. */
-        if(type==HARVEST_IAI&&!world.rank_paid&&harvest_rank<3)++harvest_rank;
+        if(type==HARVEST_IAI&&!world.world_iai&&!world.rank_paid&&harvest_rank<3)++harvest_rank;
         const typeof(harvest_shells[0]) *preset=harvest_shells+type;
         /* Reserve both possible Sacred contacts until the parry sets the tier. */
         kind=W_HARVEST_SHELL;count=preset->count[parry_bind?3:harvest_rank];rate=preset->rate[harvest_rank];

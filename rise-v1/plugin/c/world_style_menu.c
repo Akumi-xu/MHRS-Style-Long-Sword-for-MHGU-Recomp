@@ -79,6 +79,9 @@ static const struct BookRow common_rows_zh[]={
         {"无回避距离","回避距离 Lv1","回避距离 Lv2","回避距离 Lv3"}},
     {"翔虫使","Lv2 加快受身冷却，Lv3 另加快地面恢复。三只翔虫常驻，Lv1 无临时虫可延长。",WORLD_WIREBUG_WHISPERER,4,
         {"无翔虫使","翔虫使 Lv1","翔虫使 Lv2","翔虫使 Lv3"}},
+    {"大居合机制","世界模式按起手刃色计算伤害。反击成功保刃，失败或空挥降一刃。",WORLD_IAI_MODE,2,{"崛起","世界"}},
+    {"命中震屏","调整太刀招式和命中的震屏强度。",WORLD_IMPACT_SHAKE,4,{"关闭","弱","标准","强"}},
+    {"身体特效亮度","调整气焰、聚气和身体弧光。",WORLD_BODY_LIGHT,4,{"低","适中","标准","强"}},
 };
 static const struct BookRow common_rows_en[]={
     {"Special Sheathe Speed","Quick Sheathe level for Special Sheathe.\nApplies to both scrolls.",WORLD_SPECIAL_QUICK_SHEATHE_LEVEL,4,
@@ -93,19 +96,25 @@ static const struct BookRow common_rows_en[]={
         {"No Evade Extender","Evade Extender Lv1","Evade Extender Lv2","Evade Extender Lv3"}},
     {"Wirebug Whisperer","Lv2: faster Wirefall recovery.\nLv3: also faster ground recovery.\nAll three Wirebugs are permanent.",WORLD_WIREBUG_WHISPERER,4,
         {"No Wirebug Whisperer","Wirebug Whisperer Lv1","Wirebug Whisperer Lv2","Wirebug Whisperer Lv3"}},
+    {"Iai Spirit Slash","World uses the starting spirit level.\nKeep it on a counter. Lose one on failure.",WORLD_IAI_MODE,2,{"Rise","World"}},
+    {"Impact Shake","Long Sword action and hit shake.",WORLD_IMPACT_SHAKE,4,{"Off","Light","Normal","Strong"}},
+    {"Body FX Brightness","Adjust aura and charge brightness.",WORLD_BODY_LIGHT,4,{"Low","Medium","Normal","Strong"}},
 };
 #define common_rows (*(ml_ls_use_english() ? &common_rows_en : &common_rows_zh))
 enum { BOOK_ROW_COUNT=sizeof(book_rows)/sizeof(book_rows[0]) };
 enum { COMMON_ROW_COUNT=sizeof(common_rows)/sizeof(common_rows[0]), BOOK_COMMON_ROW=BOOK_ROW_COUNT-1 };
+enum { COMMON_SPLIT=4, NODE_CAP=sizeof(settings_nodes)/sizeof(settings_nodes[0]) };
+_Static_assert(COMMON_SPLIT<=NODE_CAP && COMMON_ROW_COUNT-COMMON_SPLIT<=NODE_CAP && BOOK_ROW_COUNT<=NODE_CAP,"Equipment box overflow");
+static unsigned common_offset;
 static unsigned editing_settings, edit_book, pick_row, picker_parent, detail_pages_visible;
 static unsigned art_panel_hidden, art_window_visible, art_list_visible;
 static const struct BookRow *settings_row(unsigned view,unsigned row)
 {
-    return view==BOOK_COMMON?common_rows+row:book_rows+row;
+    return view==BOOK_COMMON?common_rows+common_offset+row:book_rows+row;
 }
 static unsigned settings_count(unsigned view)
 {
-    return view==BOOK_COMMON?COMMON_ROW_COUNT:BOOK_ROW_COUNT;
+    return view==BOOK_COMMON?(common_offset?COMMON_ROW_COUNT-COMMON_SPLIT:COMMON_SPLIT):BOOK_ROW_COUNT;
 }
 static unsigned settings_choice(const struct BookRow *setting,unsigned page)
 {
@@ -315,6 +324,9 @@ static const struct BookSummary {
     {"Dash / Spirit", {"Native","Split"}},
     {"Sacred Step Range", LS_LEVELS},
     {"Wirebug Whisperer", LS_LEVELS},
+    {"Iai Spirit Slash", {"Rise","World"}},
+    {"Impact Shake", {"Off","Light","Normal","Strong"}},
+    {"Body FX Brightness", {"Low","Medium","Normal","Strong"}},
 };
 #undef LS_LEVELS
 _Static_assert(sizeof(book_summary_en)/sizeof(*book_summary_en)==BOOK_ROW_COUNT,
@@ -340,9 +352,9 @@ static void show_settings_page(Word box,unsigned view,unsigned selected)
     const unsigned english=ml_ls_use_english();
     const struct BookSummary *summary=0;
     if(english && !picker)
-        summary=view==BOOK_COMMON?common_summary_en:book_summary_en;
+        summary=view==BOOK_COMMON?common_summary_en+common_offset:book_summary_en;
     const char *heading=view==BOOK_COMMON || (picker && picker_parent==BOOK_COMMON)
-        ?LS_TEXT("太刀共用设置","Long Sword Settings"):book_names[edit_book];
+        ?(common_offset?LS_TEXT("太刀共用设置 2/2","Long Sword Settings 2/2"):LS_TEXT("太刀共用设置 1/2","Long Sword Settings 1/2")):book_names[edit_book];
     set_text(menu,5,3,english && picker?picker->title:heading);
     for(unsigned i=0;i<count;++i){
         const struct BookRow *setting=picker?picker:settings_row(view,i);
@@ -358,7 +370,7 @@ static void show_settings_page(Word box,unsigned view,unsigned selected)
     }
     native(0x548e24,box,0,0,0);
     settings_prompt(box,view==BOOK_PAGE?LS_TEXT("L/R 切换书页  X 共用设置  A 选择  B 返回","L/R Scroll   X Setup   A Edit   B Back"):
-        view==BOOK_COMMON?LS_TEXT("A 选择  B 返回","A Select   B Back"):LS_TEXT("A 确定  B 返回","A Confirm   B Back"));
+        view==BOOK_COMMON?LS_TEXT("L/R 翻页  A 选择  B 返回","L/R Page   A Select   B Back"):LS_TEXT("A 确定  B 返回","A Confirm   B Back"));
 }
 static void close_settings(Word box)
 {
@@ -393,6 +405,12 @@ static void update_settings(Word box, Word pad)
         show_settings_page(box,BOOK_PAGE,row);
         native(0x54f260,0,0,0,0);
     }else if(editing_settings==BOOK_PAGE && ((pressed&MENU_X) || ((pressed&MENU_A)&&row==BOOK_COMMON_ROW))){
+        common_offset=0;
+        show_settings_page(box,BOOK_COMMON,0);
+        native(0x54f260,0,1,0,0);
+    }else if(editing_settings==BOOK_COMMON && (pressed&(MENU_L|MENU_R))){
+        common_offset=common_offset?0:COMMON_SPLIT;
+        clear_values(word(box,4));
         show_settings_page(box,BOOK_COMMON,0);
         native(0x54f260,0,1,0,0);
     }else if(pressed&(MENU_UP|MENU_DOWN)){

@@ -1,8 +1,8 @@
 /* The small sound, insect and landing resources have one native owner.
  * Keep that reference while the mixer can still have outstanding voices.
  * The large quest-only effect bank is managed separately in quest_bank.inc. */
-enum { STD_FIELD, STD_ATTACK, STD_EXTRA, STD_LANDING, STD_WIRE, STD_CHARGE };
-static const unsigned char std_core_offsets[]={0,4,21,52,56,70,75};
+enum { STD_FIELD, STD_ATTACK, STD_EXTRA, STD_LANDING, STD_WIRE, STD_CHARGE, STD_WORLD };
+static const unsigned char std_core_offsets[]={0,4,21,52,56,70,75,103};
 static void *std_core;
 static unsigned std_core_ready, std_core_failed, std_core_active;
 static void *std_wire_pel,*std_landing_pel;
@@ -31,7 +31,7 @@ static void **std_core_part(unsigned part)
     if(flags&0x50)goto failed;
     if(!(flags&1))return 0;
     void **children=*(void ***)((uptr)std_core+0x64);
-    if(word(std_core,0x68)!=75||!children)goto failed;
+    if(word(std_core,0x68)!=std_core_offsets[STD_WORLD+1]||!children)goto failed;
     if(std_core_ready&bit)return children+first;
     for(unsigned i=first;i<end;i++){
         if(!children[i])return 0;

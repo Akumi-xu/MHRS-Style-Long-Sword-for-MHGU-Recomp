@@ -56,16 +56,30 @@ static void world_detector_spawn(void *a,unsigned index,float seconds)
     world_detector_spawned|=1u<<index;
     log_event("world_detector_spawn",(u32)(uptr)a,world.source,index,(u32)real(a,FRAME));
 }
+static struct {
+    unsigned start;
+    float seconds,window,accepted;
+} mix_iai;
 static void world_detector_begin(void *a)
 {
     world_detector_clear();
-    if(!ML_WORLD_STYLE_ENHANCED&&world.move==W_SMALL)world_detector_spawn(a,0,.12f);
+    mix_iai=(__typeof__(mix_iai)){.start=sample_sequence,
+        .window=world.move==W_SMALL?.12f:world.move==W_BIG?.25f:0.f};
+    if(mix_iai.window>0.f)log_event("world_iai_start",world.source,(unsigned)(mix_iai.window*1000),sample_sequence,0);
     else if(!ML_WORLD_STYLE_ENHANCED&&world.move==W_BIG)world_detector_spawn(a,0,.25f);
     else if(!ML_WORLD_STYLE_ENHANCED&&world.move==W_FORESIGHT&&world.foresight_gauge)world_detector_spawn(a,0,.2f);
 }
 static void world_detector_tick(void *a,float dt)
 {
-    for(unsigned i=0;i<3;++i)world_detectors[i].remaining-=dt;
+    if(mix_iai.start!=sample_sequence&&mix_iai.window>0.f&&world_bound){
+        float before=mix_iai.seconds;
+        mix_iai.seconds+=dt;
+        /* Float accumulation can leave the exact end one update short. */
+        if(before<mix_iai.window&&mix_iai.seconds+1e-6f>=mix_iai.window){
+            if(mix_iai.seconds<mix_iai.window)mix_iai.seconds=mix_iai.window;
+            log_event("world_iai_clock",world.source,(unsigned)(real(a,FRAME)*100),mix_iai.start,sample_sequence);
+        }
+    }
     if(!ML_WORLD_STYLE_ENHANCED&&world.move==W_FORESIGHT&&world.foresight_gauge&&world_bound&&u16(a,MOTION)==0x500+world.slot){
         for(unsigned i=1;i<3;++i)
             if(!(world_detector_spawned&(1u<<i))&&real(a,FRAME)>=10.0f*i)
@@ -76,8 +90,12 @@ static void world_counter_accept(void *a,unsigned type)
 {
     if(world_counter_seen)return;
     world_counter_seen=1;
+    if(world.move==W_SMALL||world.move==W_BIG){
+        world.counter_success=1;
+        mix_iai.accepted=mix_iai.seconds;
+    }
 #if ML_WORLD_STYLE_ENHANCED
-    if(world.move==W_BIG||world.move==W_FORESIGHT||world.move==W_SACRED)
+    if(world.move==W_SMALL||world.move==W_BIG||world.move==W_FORESIGHT||world.move==W_SACRED)
         rise_pad_play(a,world.move==W_BIG?15:13,PAD_COUNTER);
     if(world.move==W_SACRED){
 #ifdef RISE_SE_SACRED_CONFIRM
@@ -94,8 +112,10 @@ static void world_counter_accept(void *a,unsigned type)
         *(uint16_t *)((uptr)a+0x3072)=0;
     /* World shell 11's accepted contact calls group 2004, record 0
      * (request 25510). A swing or an outgoing sword hit cannot trigger it. */
-    if(!ML_WORLD_STYLE_ENHANCED && (world.move==W_BIG || (world.move==W_FORESIGHT && world.foresight_gauge)))
-        world_audio_epv(a,25510,(const float *)((uptr)a+0x40));
+    if(world.move==W_BIG)
+        mix_sound(a,25510,(const float *)((uptr)a+0x40));
+    else if(world.move==W_SMALL||(world.move==W_FORESIGHT&&world.foresight_gauge))
+        rise_extra_play(a,RISE_SE_PARRY_CONFIRM,443736745u);
 #endif
     log_event("world_counter",(u32)(uptr)a,world.source,(u32)real(a,FRAME),type);
     ((void (*)(void *,u32,uptr,u32))(main_base+0x282624))(a,9,(uptr)a+0x2550,1);
@@ -113,7 +133,7 @@ static unsigned rise_longsword_parry(void *a)
 {
     float f=real(a,FRAME);
     if(!(f>=0))return 0;
-    return (world.move==W_BIG&&f<18)||
+    return ((world.move==W_SMALL||world.move==W_BIG)&&mix_iai.seconds<mix_iai.window)||
            (world.move==W_FORESIGHT&&world.foresight_gauge&&f<40);
 }
 static unsigned world_sacred_counter_open(void *a)
@@ -226,6 +246,7 @@ static u32 world_player_query(void *manager,void *attack,void *a)
         u16(a,ACTION)==w_action(world.move) && u16(a,MOTION)==0x500+world.slot &&
         frame>=0.f && frame<WORLD_REDIRECTION_FRAMES+1.f && (byte(attack,0x10)==1||byte(attack,0x6e)==1);
     unsigned sacred=!byte(a,0x31e0) && sacred_contact_matches(a,attack);
+    unsigned iai=parry&&(world.move==W_SMALL||world.move==W_BIG)&&!byte(a,0x31e0);
     unsigned cursor=(parry||redirect||sacred)?byte(a,0x31e8):0;
 #endif
     u32 result=world_original_player_query(manager,attack,a);
@@ -249,7 +270,13 @@ static u32 world_player_query(void *manager,void *attack,void *a)
         }
         *(unsigned char *)((uptr)a+0x31e0)=0;
     }
-    if(parry&&cursor!=byte(a,0x31e8))world_counter_accept(a,byte(attack,0x3a));
+    if(parry&&cursor!=byte(a,0x31e8)){
+        world_counter_accept(a,byte(attack,0x3a));
+        /* The same packet can reach damage processing just after the cutoff.
+         * Only consume a new, eligible hit from this accepted query. */
+        if(iai&&byte(a,0x31e0)&&(int16_t)u16(a,0x321c)>=0&&
+           byte(a,0x3216)==byte(attack,0x3a))*(unsigned char *)((uptr)a+0x31e0)=0;
+    }
 #endif
     if(watched){
         log_event("world_detector_body",(u32)(uptr)a,before,byte(a,0x31e0),(u32)real(a,FRAME));

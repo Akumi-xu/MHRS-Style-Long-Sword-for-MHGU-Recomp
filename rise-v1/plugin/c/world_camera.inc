@@ -87,89 +87,7 @@ static unsigned world_direction(float x,float z)
     if(z<0)n=32768-n;
     return (x<0?65536-n:n)&65535;
 }
-#if ML_WORLD_STYLE_ENHANCED
-/* MOT155 training captures: the first blade impact turns the camera while the
- * hunter travels past the impact. Keep the contact in world space and hand
- * the orbit back to the native camera as the short adjustment settles. */
-static struct {
-    void *actor;
-    unsigned bind,area,active,sample;
-    float point[3],age;
-    unsigned goal[2];
-} rise_iai_turn;
-
-static void rise_iai_camera_contact(void *a,const float *point)
-{
-    if(!local_guild(a) || !world_bound || u16(a,MOTION)!=0x500+world.slot ||
-       (rise_iai_turn.actor==a && rise_iai_turn.bind==bind_generation))return;
-    for(unsigned k=0;k<3;++k)
-        if(!(point[k]>-1000000.f && point[k]<1000000.f))return;
-    rise_iai_turn.actor=a;
-    rise_iai_turn.bind=bind_generation;
-    rise_iai_turn.area=byte(a,AREA);
-    rise_iai_turn.active=1;
-    rise_iai_turn.age=0;
-    rise_iai_turn.sample=sample_sequence-1;
-    for(unsigned k=0;k<3;++k)rise_iai_turn.point[k]=point[k];
-    log_event("rise_iai_camera_contact",(unsigned)real(a,FRAME),word(point,0),word(point,4),word(point,8));
-}
-
-static void rise_iai_camera_turn(void *camera)
-{
-    if(!rise_iai_turn.active)return;
-    void *a=rise_iai_turn.actor;
-    if((uptr)a!=word(camera,0x85c))return;
-    if(!local_guild(a) || world.move!=W_BIG || bind_generation!=rise_iai_turn.bind ||
-       byte(a,AREA)!=rise_iai_turn.area || (short)u16(a,HP)<=0 || !world_bound ||
-       u16(a,ACTION)!=w_action(W_BIG) || u16(a,MOTION)!=0x500+world.slot){
-        rise_iai_turn.active=0;
-        return;
-    }
-    if(rise_iai_turn.sample==sample_sequence)return;
-    rise_iai_turn.sample=sample_sequence;
-    float dt=real(a,0x1c);
-    if(!(dt>0 && dt<=6))return;
-    unsigned current[2]={word(camera,0x9e0)&65535,word(camera,0x9e4)&65535};
-    if(rise_iai_turn.age==0){
-        rise_iai_turn.goal[0]=current[0];
-        rise_iai_turn.goal[1]=current[1];
-    }
-    if(rise_iai_turn.age<20){
-        float dx=rise_iai_turn.point[0]-real(a,0x40);
-        float dz=rise_iai_turn.point[2]-real(a,0x48);
-        float span=dx*dx+dz*dz;
-        if(span>1){
-            float horizontal;
-            __asm__("vsqrt.f32 %0,%1":"=t"(horizontal):"t"(span));
-            int pitch=(short)world_direction(rise_iai_turn.point[1]-real(camera,0x64),horizontal);
-            if(pitch < -4551)pitch=-4551;
-            if(pitch > 4551)pitch=4551;
-            rise_iai_turn.goal[0]=(unsigned)pitch & 65535;
-            rise_iai_turn.goal[1]=(world_direction(dx,dz)+32768)&65535;
-        }
-    }
-    /* About 1/3 of the angular error per 60 Hz camera tick in the captures.
-     * Compose the per-tick response when the native clock spans two ticks. */
-    float remaining=dt,decay=1.f;
-    while(remaining>=1.f){decay*=2.f/3.f;remaining-=1.f;}
-    decay*=1.f-remaining/3.f;
-    for(unsigned k=0;k<2;++k){
-        int delta=ml_heading_delta(rise_iai_turn.goal[k],current[k]);
-        unsigned next=(current[k]+(int)(delta*(1.f-decay)))&65535;
-        put(camera,0x9d8+4*k,next);
-        put(camera,0x9e0+4*k,next);
-        put(camera,0x9e8+4*k,next);
-    }
-    if(rise_iai_turn.age==0)
-        log_event("rise_iai_camera_turn",current[1],rise_iai_turn.goal[1],rise_iai_turn.goal[0],(u32)real(a,FRAME));
-    rise_iai_turn.age+=dt;
-    if(rise_iai_turn.age>=40){
-        rise_iai_turn.active=0;
-        log_event("rise_iai_camera_end",word(camera,0x9e4),word(camera,0x9e0),0,0);
-    }
-}
-#endif
-
+static unsigned mix_view_yaw;
 static void world_camera_begin(void *a)
 {
     world_camera_actor=(u32)(uptr)a;world_camera_epoch=byte(a,AREA);
@@ -177,20 +95,10 @@ static void world_camera_begin(void *a)
 }
 static unsigned world_camera_target(void *a,unsigned *yaw)
 {
-    WFollow *job=world_follow+7;
-    if(!job->target||job->area!=byte(a,AREA))return 0;
-    void *target=world_monster(job->uid);
-    if((u32)(uptr)target!=job->target||byte(target,AREA)!=job->area)return 0;
-    const float *hit=job->bone<0?0:world_raw_bone(target,(unsigned)job->bone);
-    if(!hit)return 0;
-    int bone=world_nearest_bone(target,a);
-    const float *near=bone<0?0:world_raw_bone(target,(unsigned)bone);
+    float p[3];
+    if(!mix_follow_point(a,&std_iai_anchor,p))return 0;
     float v[3],distance=0;
-    for(unsigned k=0;k<3;++k){
-        float p=near?near[12+k]:real(target,0x40+4*k);
-        v[k]=(p+hit[12+k]+job->point[k])*.5f-real(a,0x40+4*k);
-        distance+=v[k]*v[k];
-    }
+    for(unsigned k=0;k<3;++k){v[k]=p[k]-real(a,0x40+4*k);distance+=v[k]*v[k];}
     if(!(distance>2500)||!(v[0]*v[0]+v[2]*v[2]>.000001f))return 0;
     unsigned direction=world_direction(v[0],v[2]);
     if(!ml_heading_delta(direction,word(a,HEADING)))return 0;
@@ -199,8 +107,9 @@ static unsigned world_camera_target(void *a,unsigned *yaw)
 static void world_camera(void *camera)
 {
     void *a=(void *)(uptr)word(camera,0x85c);
-    unsigned valid=local_guild(a)&&world_camera_actor==(u32)(uptr)a&&
+    unsigned valid=a&&world_camera_actor==(uptr)a&&world.move==W_BIG&&world_bound&&local_guild(a)&&
         world_camera_epoch==byte(a,AREA)&&(int16_t)u16(a,HP)>0;
+    if(valid)mix_view_yaw=u16(camera,0x9e4);
     if(!valid)world_camera_active=0;
     else {
         if(world_camera_object!=(u32)(uptr)camera){
@@ -248,9 +157,6 @@ static void world_camera(void *camera)
         }
     }
     /* Keep GU's floor/obstruction constraints and eye-position calculation. */
-#if ML_WORLD_STYLE_ENHANCED
-    rise_iai_camera_turn(camera);
-#endif
     world_original_camera(camera);
 #if ML_WORLD_STYLE_ENHANCED
     world_sacred_camera_apply(camera);

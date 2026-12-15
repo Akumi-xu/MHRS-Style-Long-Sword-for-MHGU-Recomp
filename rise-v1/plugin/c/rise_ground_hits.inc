@@ -48,7 +48,13 @@ static void rise_ground_contact(void *a,void *attack,void *hdp,u32 flags)
      * 1.05/1.10/1.20 inside f_4b76cc, with integer truncation. */
     unsigned rank=word(a,0x3330);
     unsigned scaled=hit.power;
-    if(rank>=1 && rank<=3)scaled=scaled*(100+4*rank)/100;
+    if(world.move==W_BIG && world.world_iai && world.rank<=3){
+        /* Rise row 101 is the accepted counter. Colourless Iai has no shell. */
+        static const unsigned char normal[]={32,19,31,39},counter[]={100,28,31,39},pct[]={100,105,110,120};
+        hit.power=(row==101?counter:normal)[world.rank];
+        scaled=hit.power*pct[world.rank]/100;
+        log_event("world_iai_blade",world.rank,hit.power,scaled,world.counter_success);
+    }else if(rank>=1 && rank<=3)scaled=scaled*(100+4*rank)/100;
     *(uint16_t *)((uptr)attack+0x38)=(uint16_t)scaled;
     *(uint16_t *)((uptr)attack+0x9c)=hit.power;
     *(unsigned char *)((uptr)attack+0x57)=hit.spirit;

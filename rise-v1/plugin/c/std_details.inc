@@ -83,11 +83,12 @@ static void detail_echo(void *a,float f,float yaw,const float *center){
             d->peak=length;
             d->hue=tag==40||tag==39?1:sv.tier;
             d->span=tag==1?16:tag==40?17:tag==5||tag==32?13:9;
+            const float (*arc)[3]=std_tip_curve(33,1);
+            for(unsigned j=0;j<33;j++)for(unsigned k=0;k<3;k++)d->arc[j][k]=arc[j][k];
             d->life=d->span;
         }else if(d->life&&length<.48f*d->peak&&d->hue<4){
             /* Bring the held trace in under the thinning end of the sweep. */
             stock_body_emit(a,0x5900+190+d->hue,d->arc[0],0);
-            std_path(d->arc,sv.tip,33,1);
         }
     }else if(d->life){
         unsigned prev=d->tag&255;

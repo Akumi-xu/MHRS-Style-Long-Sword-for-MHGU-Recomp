@@ -16,6 +16,10 @@ static void rise_spirit_snapshot(void *hud,void *polygon)
     if(!image||!word(image,0x28))return;
     rise_spirit_owner=owner;rise_spirit_image=image;
     unsigned gauge=word(a,0x2780),rank=word(hud,0xc0);
+    /* GU debits Spirit I at entry. Keep that temporary debit off the
+       HUD until the five-tick window closes or the thrust takes over. */
+    if(world.keys.opening&&(world.keys.waiting&ML_R)&&u16(a,STATE)==16&&
+       u16(a,ACTION)==16&&world.keys.gauge==gauge+15)gauge=world.keys.gauge;
     float current=real(hud,0xa4),maximum=real(hud,0xa8);
     rise_spirit_gauge=gauge<=100?gauge:100;
     rise_spirit_rank=rank<=3?rank:0;

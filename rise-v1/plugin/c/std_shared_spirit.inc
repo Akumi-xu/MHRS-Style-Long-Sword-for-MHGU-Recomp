@@ -34,7 +34,11 @@ static void std_paid_sound(void *a,unsigned motion,unsigned act,float f){
 static void std_counter_body(void *a,float f,float start){
     if(sv.aura_started||f<start||f>=start+32||!iai_handle)return;
     sv.aura_started=1;
+#ifdef STD_ORBIT
+    IaiBodyRun *run=iai_body_begin(a,f,3);
+#else
     IaiBodyRun *run=iai_body_begin(a,f,2);
+#endif
     iai_body_step(run,a,1,f);
     log_event("std_counter_body",world.source,sv.serial,(unsigned)f,0);
 }

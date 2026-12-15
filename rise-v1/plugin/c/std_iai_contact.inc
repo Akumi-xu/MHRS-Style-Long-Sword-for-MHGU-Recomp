@@ -1,6 +1,21 @@
 /* Scoped to GU's live, transformed shapes for one monster query only.
  * Do not touch resource tables, counter acceptance, attack IDs or hit times. */
 static WFollow std_iai_anchor;
+static int mix_follow_point(void *actor,const WFollow *q,float p[3])
+{
+    if(!q->live||q->area!=byte(actor,AREA)||world_elapsed-q->age>1.8f)return 0;
+    void *target=world_monster(q->uid);
+    if(!target||(uptr)target!=q->target||byte(target,AREA)!=q->area)return 0;
+    const float *m=q->local?world_bone(target,q->bone):world_raw_bone(target,(unsigned)q->bone);
+    if(!m)return 0;
+    float length=0;
+    for(unsigned k=0;k<3;++k){
+        p[k]=m[12+k]+(q->local?m[k]*q->point[0]+m[4+k]*q->point[1]+m[8+k]*q->point[2]:q->point[k]);
+        float v=p[k]-real(actor,0x40+4*k);
+        length+=v*v;
+    }
+    return length<1800.f*1800.f;
+}
 /* Sample only position during the dash. No collision before the stock F18.
  * Extend the near end of the active blade over the last bit of travel. */
 static struct {void *a;unsigned bind,area;float x,z;} iai_path;
@@ -23,7 +38,7 @@ static u32 std_iai_query(void *manager,void *attack,void *target,unsigned own){
     if(blade&&iai_path.a==a&&iai_path.bind==bind_generation&&iai_path.area==byte(a,AREA)){
         float f=real(a,FRAME),x=iai_path.x-real(a,0x40),z=iai_path.z-real(a,0x48);
         float length2=x*x+z*z;
-        if(f>=18&&f<24&&length2>1&&length2<360*360){
+        if(f>=17&&f<24&&length2>1&&length2<360*360){
             float gain=(24-f)/5;
             if(gain>1)gain=1;
             while(length2*gain*gain>150*150)gain*=.9f;

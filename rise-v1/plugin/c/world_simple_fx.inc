@@ -120,7 +120,6 @@ static int world_poly_update(void *g)
     if(!(world_sfx_seen&512)){world_sfx_seen|=512;log_event("world_blade_live",(u32)(uptr)a,(u32)(uptr)g,(u32)(uptr)particle,(u32)real(a,FRAME));}
     return live;
 }
-#include "world_helm_iai_fx.inc"
 #if ML_WORLD_STYLE_ENHANCED
 #include "world_rise_fx.inc"
 #endif
@@ -178,62 +177,4 @@ static void world_fx_tick(void *a)
     }
     return;
 #endif
-    world_helm_stroke_tick(a);
-    if((world.move==W_GROUND && world.source!=363)||!world_bound||world.actor!=(u32)(uptr)a||world.epoch!=byte(a,AREA)||!world.move||
-       (int16_t)u16(a,HP)<=0||u16(a,STATE)!=16||u16(a,MOTION)!=0x500+world.slot)return;
-    float frame=real(a,FRAME),point[3];
-    if(world.move==W_LAND&&!(world_sfx_seen&(1u<<17))){
-        world_sfx_seen|=1u<<17;
-        world_helm_stroke_begin(a,frame);
-    }
-    world_tf_tick(a,frame);
-    world_big_fx_tick(a,frame);
-    if(!(world_sfx_seen&(1u<<16))&&
-       ((world.move==W_DOWN&&frame>=8)||(world.move==W_RISE&&frame>=2))){
-        world_sfx_seen|=1u<<16;
-        world_blade_stroke(a,world.move==W_RISE?0x3f86:0x3f85);
-    }
-    if(world.move==W_DOWN&&frame>=24&&!(world_sfx_seen&(1u<<19))){
-        void *weapon=(void *)(uptr)word(a,0x23a0);
-        const float *blade=weapon&&word(weapon,0x30)==(u32)(uptr)a?world_bone(weapon,0):0;
-        if(blade){
-            for(unsigned k=0;k<3;++k)point[k]=blade[12+k]+120*blade[8+k];
-        }else{
-            unsigned heading=u16(a,HEADING);
-            point[0]=real(a,0x40)+120*world_sin(heading);
-            point[1]=real(a,0x44)+100;
-            point[2]=real(a,0x48)+120*world_sin(heading+16384u);
-        }
-        /* The actual downward swing owns this line, before any landing or
-         * delayed damage. Emit it even when there is no target to hit. */
-        world_sfx_seen|=1u<<19;
-        world_sfx_oriented(a,point,0x3f81,blade);
-        log_event("world_helm_dive_line",(u32)(uptr)a,(u32)(frame*1000),blade!=0,world_helm_tier);
-    }
-    unsigned flash=0;
-    if(!ML_WORLD_STYLE_ENHANCED&&world.source==306){
-        if(frame>=32&&!(world_sfx_seen&1)){world_sfx_seen|=1;flash=1;}
-        else if(frame>=(ML_WORLD_STYLE_ENHANCED?WORLD_SHEATHE_CLOSE_FRAME:76)&&
-                !(world_sfx_seen&2)){world_sfx_seen|=2;flash=1;}
-    }
-    if(flash&&world_joint47(a,point)){
-        world_sfx_emit(a,point,0x3f60);log_event("world_simple_fx_flash",(u32)(uptr)a,world.source,(u32)(frame*1000),0);
-    }
-    if(ML_WORLD_STYLE_ENHANCED&&(world.move==W_SMALL||world.move==W_FORESIGHT)){
-        unsigned strike=world.move==W_SMALL?(frame>=30?2:frame>=10?1:0):(frame>=68);
-        if(strike&&strike!=world_sfx_hit){world_sfx_hit=strike;world_white_stroke(a);}
-        return;
-    }
-    const WEvent *event=w_event(world.source,frame);
-    if(!event||event->hit<0||event->hit==world_sfx_hit)return;
-    world_sfx_hit=event->hit;
-    void *weapon=(void *)(uptr)word(a,0x23a0);
-    const float *matrix=weapon&&word(weapon,0x30)==(u32)(uptr)a?world_bone(weapon,0):0;
-    if(matrix){for(unsigned k=0;k<3;++k)point[k]=matrix[12+k]+matrix[8+k]*70;}
-    else {for(unsigned k=0;k<3;++k)point[k]=real(a,0x40+4*k);point[1]+=80;}
-    if(world.move==W_GROUND&&world.ground_node==1&&!world.spirit_paid)return;
-    if(world.move==W_SMALL||world.move==W_FORESIGHT){
-        world_white_stroke(a);return;
-    }
-    if(world.move==W_GROUND)world_sfx_emit(a,point,0x3f61);
 }

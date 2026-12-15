@@ -37,13 +37,45 @@ typedef struct {
 /* A new counter can start during an older cast's detached tail. */
 static IaiCast iai_casts[2];
 
-#include "std_iai_index.inc"
+static void iai_bind_model(void *resource)
+{
+    const char *name=(const char *)resource+8;
+    if(name[13]=='r' && name[14]>='1' && name[14]<='3'){
+         unsigned rank=name[14]-'0';
+         for(unsigned i=0;i<3;i++){
+             char path[]="effect/lsstd/r1f50_00_p";
+             path[14]=name[14];path[16]=iai_layers[i].path[16];path[17]=iai_layers[i].path[17];
+             if(name[19]<'0'||name[19]>'5'||name[20]<'0'||name[20]>'9')break;
+             path[19]=name[19];path[20]=name[20];
+             unsigned age=10*(name[19]-'0')+name[20]-'0';
+             if(age<iai_layers[i].life && world_resource_path(name,path)){
+                 iai_models[rank*92+iai_layers[i].first_model+age].resource=resource;
+                 return;
+             }
+         }
+     }
+     unsigned end=sizeof("effect/rise_ls/f50_e")-1;
+    if (name[end]<'0' || name[end]>'5' || name[end+1]<'0' || name[end+1]>'9') return;
+    unsigned age=10*(name[end]-'0')+name[end+1]-'0';
+    for (unsigned i=0;i<3;++i) {
+        const IaiLayer *layer=iai_layers+i;
+        if (age>=layer->life) continue;
+        char path[sizeof("effect/rise_ls/f50_e00")];
+        for (unsigned j=0;j<sizeof(path);++j) path[j]=layer->path[j];
+        path[end]=name[end]; path[end+1]=name[end+1];
+        if (world_resource_path(name,path)) {
+            iai_models[layer->first_model+age].resource=resource;
+            return;
+        }
+    }
+}
+
 static void iai_prepare_model(void *generator,void *resource)
 {
     if (!resource) return;
-    {
-        IaiModel *model=std_iai_model((const char *)resource+8,0);
-        if (!model || model->resource!=resource) return;
+    for (unsigned index=0;index<sizeof(iai_models)/sizeof(iai_models[0]);++index) {
+        IaiModel *model=iai_models+index;
+        if (model->resource!=resource) continue;
         void *p=(void *)(uptr)word(generator,0xb0);
         if (!p || !model->serial) return;
         float yaw=(short)model->pose.heading*(6.283185307f/65536.f);
@@ -61,7 +93,7 @@ static void iai_prepare_model(void *generator,void *resource)
         }
         if (model->first_draw) {
             model->first_draw=0;
-
+            log_event("iai_draw_xyz",model->first_uid,word(p,0x20),word(p,0x24),word(p,0x28));
             log_event("iai_draw_pose",model->first_uid,model->serial,word(&yaw,0),word(p,0x64));
         }
         return;
@@ -86,7 +118,7 @@ static uptr stock_body_emit(void *actor,unsigned uid,const float *point,unsigned
     put(request,44,0);
     set_real(request,48,0);
     set_real(request,52,heading*(360.f/65536.f));
-    set_real(request,56,0);
+    set_real(request,56,uid==0x700a?-90.f:0.f);
     uptr *vt=*(uptr **)actor;
     uptr effect=((uptr (*)(void *,void *,u32,u32,void *,uptr))vt[0x138/4])
         (actor,iai_handle,2,uid,request,word(actor,0x3310));
@@ -105,7 +137,7 @@ static uptr stock_body_emit(void *actor,unsigned uid,const float *point,unsigned
 static uptr iai_emit(void *actor,unsigned uid,const IaiPose *pose,float frame,unsigned serial,unsigned first)
 {
     uptr effect=stock_body_emit(actor,uid,pose->point,pose->heading);
-    if(first)log_event("iai_stock_emit",uid,(unsigned)(frame*1000),effect,serial);
+    if(first)log_event("rise_iai_arc",uid,(unsigned)(frame*1000),effect,serial);
     return effect;
 }
 
@@ -170,9 +202,9 @@ static void std_iai_tick(void *actor)
     sacred_body_tick(actor);
 #endif
     unsigned area=byte(actor,AREA);
-    int big=world_bound && world.move==W_BIG && world.actor==(uptr)actor &&
+    int big=world_bound && world.move==W_BIG && !world.world_iai && world.actor==(uptr)actor &&
         world.epoch==area && (short)u16(actor,HP)>0 && u16(actor,STATE)==16 &&
-        u16(actor,ACTION)==248 && u16(actor,MOTION)==0x500+world.slot &&
+        u16(actor,ACTION)==w_action(W_BIG) && u16(actor,MOTION)==0x500+world.slot &&
         (world.counter_success || world_counter_seen);
     float frame=real(actor,FRAME);
     if (big && frame>=50 && frame<57 && !(iai_emitted&2)) {

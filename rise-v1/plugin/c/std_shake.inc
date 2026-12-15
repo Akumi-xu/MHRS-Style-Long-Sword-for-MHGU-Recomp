@@ -35,6 +35,7 @@ static void shake_frame(void *a){
     if(!(f>=start))return;
     shake_ls.played=1;
     if(start&&f>start+8.f)return;
+    if(!q.roll)q.rollLife=0;
     shake_ls.clip=q;
     log_event("std_shake_frame",mot,slot,(unsigned)(f*100),sample_sequence);
 }
@@ -45,6 +46,14 @@ static void shake_contact(void *a,void *attack,int hit,unsigned slot){
     case W_SACRED_AUTO_HIT:case W_SACRED_UNCHARGED_HIT:case W_SACRED_FIRST_HIT:
     case W_SACRED_SECOND_HIT:case W_SACRED_THIRD_HIT:type=0;break;
     case 86:case W_DIVIDING_HIT:case W_TEMPERED_HIT:case W_SAKURA_FIRST:type=1;break;
+    case 87:
+        /* One brief stop accent on an accepted Iai blade hit. Keep GU's
+         * own contact slowdown and leave all delayed hits shake-free. */
+        if(world.move!=W_BIG||!world.counter_success)return;
+        shake_reset(a);
+        shake_ls.hit=(StdPulse){.life=8,.hz=12,.y=.43f};
+        log_event("std_shake_hit",2,slot,hit,sample_sequence);
+        return;
     case W_SERENE_HIT:type=2;break;
     case -1:
         switch(slot){
@@ -70,17 +79,21 @@ static float shake_wave(float age,float life,float hz,unsigned cubic){
 static void shake_camera(void *cam){
     void *a=shake_ls.actor;
     if(!a||word(cam,0x85c)!=(uptr)a)return;
+    StdPulse *c=&shake_ls.clip,*h=&shake_ls.hit;
+    if(c->age>=c->life&&c->age>=c->rollLife&&h->age>=h->life)return;
     if(!local_guild(a)||byte(a,AREA)!=shake_ls.area||(short)u16(a,HP)<=0||u16(a,STATE)==64){
         shake_ls.actor=0;return;
     }
-    StdPulse *c=&shake_ls.clip,*h=&shake_ls.hit;
-    if(c->age>=c->life&&c->age>=c->rollLife&&h->age>=h->life)return;
     float dt=real(a,0x1c);
     if(!(dt>0&&dt<=6))return;
+    unsigned setting=gu_native_mod_settings_v1(WORLD_SETTINGS_READ,WORLD_IMPACT_SHAKE,0);
+    if(!setting){*c=(StdPulse){0};*h=(StdPulse){0};return;}
+    float gain=setting==1?.55f:setting==3?1.35f:1.f;
     float v=shake_wave(c->age,c->life,c->hz,c->cubic);
     float y=c->y*v,b=h->y*shake_wave(h->age,h->life,h->hz,0);
     if(harvest_abs(b)>harvest_abs(y))y=b;
     float x=c->x*v+.24f*c->roll*shake_wave(c->age,c->rollLife,c->rollHz,0);
+    x*=gain;y*=gain;
     unsigned yaw=u16(cam,0x9e4);
     // GU magnitudes are tuned for the native view distance. No persistent tilt.
     float delta[3]={14*x*world_sin(yaw+16384),14*y,-14*x*world_sin(yaw)};
@@ -88,7 +101,7 @@ static void shake_camera(void *cam){
     for(unsigned k=0;k<3;k++){
         eye[k]=real(cam,0x40+4*k);next[k]=eye[k]+delta[k];aim[k]=real(cam,0x60+4*k)+delta[k];
     }
-    if(!std_camera_wall(a,eye,next)&&!std_camera_wall(a,aim,next)){
+    if((x||y)&&!std_camera_wall(a,eye,next)&&!std_camera_wall(a,aim,next)){
         for(unsigned k=0;k<3;k++){
             set_real(cam,0x40+4*k,next[k]);set_real(cam,0x60+4*k,aim[k]);
         }

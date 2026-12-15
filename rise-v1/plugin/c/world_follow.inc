@@ -4,14 +4,14 @@
  */
 typedef struct {
     unsigned live,target,uid,area,tier,kind,emitted,parry_bind;
-    int bone;float point[3],remaining,age,rate;
+    int bone;unsigned local;float point[3],remaining,age,rate;
 } WFollow;
 enum { WORLD_FOLLOW_CAPACITY=8+48*ML_WORLD_STYLE_ENHANCED };
 static WFollow world_follow[WORLD_FOLLOW_CAPACITY];
 enum { RISE_IAI_SHELL = 1011 };
 #if ML_WORLD_STYLE_ENHANCED
 static struct {unsigned target,id,bind;} rise_iai_contacts[10];
-static void rise_iai_camera_contact(void *a,const float *point);
+static void mix_iai_contact(void *,const float *);
 #endif
 static unsigned world_helm_tier;
 static unsigned world_helm_count;
@@ -22,10 +22,6 @@ static unsigned world_helm_hit_sample;
 #endif
 static unsigned world_helm_emitted;
 #if ML_WORLD_PRESENTATION
-static unsigned world_iai_contact;
-#endif
-#if ML_WORLD_PRESENTATION
-static float world_helm_landed,world_helm_sound_point[3];
 #endif
 typedef struct {unsigned target;float next;} WPrimaryCooldown;
 static WPrimaryCooldown world_primary_cooldown[10];
@@ -159,7 +155,8 @@ static void world_monster_damage(void *manager,void *attack,void *target,void *p
             unsigned kind=rise_contact_shell(attack,&tier_fx,&index_fx);
             if(kind==W_KICK_HELM_SHELL&&point)std_helm_hit(hunter,point,tier_fx,index_fx);
             if(kind)rise_pad_contact(hunter,attack,kind,-1);
-            if(kind)rise_contact_audio(hunter,point,kind,u16(attack,0x34));
+            if(kind>=4)rise_contact_audio(hunter,point,kind,u16(attack,0x34));
+            if(kind==1&&point)mix_helm_contact(hunter,point,tier_fx,index_fx);
             if(point&&(kind==RISE_IAI_SHELL||kind==W_SAKURA_FIRST_SHELL||kind==W_SAKURA_SECOND_SHELL||kind==W_HARVEST_SHELL))std_hit(hunter,point,kind);
             if(kind==RISE_IAI_SHELL&&point)
                 log_event("rise_iai_impact_fx",u16(attack,0x34),word(point,0),word(point,4),word(point,8));
@@ -168,7 +165,7 @@ static void world_monster_damage(void *manager,void *attack,void *target,void *p
 #endif
 #if ML_WORLD_STYLE_ENHANCED
     if(world.move==W_BIG && point && world_owns_weapon_hit(attack))
-        rise_iai_camera_contact((void *)(uptr)world_attack_actor,(const float *)point);
+        mix_iai_contact((void *)(uptr)world_attack_actor,(const float *)point);
 #endif
     unsigned contact_only=world.move==W_DOWN||world.move==W_LAND;
 #if ML_WORLD_HELM_TRACE
@@ -177,7 +174,7 @@ static void world_monster_damage(void *manager,void *attack,void *target,void *p
                   (u32)(uptr)part,byte(attack,0x3a)|(world_owns_weapon_hit(attack)<<8));
 #endif
 #if ML_WORLD_STYLE_ENHANCED
-    if(world.move==W_THRUST&&world_owns_weapon_hit(attack)){
+    if(world_hit==MIX_THRUST_COL && world_owns_weapon_hit(attack)){
         void *work=(void *)(uptr)word(target,0x1428);
         if(work){
             /* The eight ordinary part totals also supply native HP damage.
@@ -200,6 +197,8 @@ static void world_monster_damage(void *manager,void *attack,void *target,void *p
                 for(unsigned i=0;i<8;++i)damage+=(int16_t)(queued[i]-before[i]);
                 for(unsigned i=0;i<32;++i)queued[i]=before[i];
                 world_queue_thrust_hp(target,work,damage);
+                if(damage>0&&world_attack_id==id&&world_owns_weapon_hit(attack)&&byte(target,AREA)==world.epoch)
+                    mix_thrust_gain((void *)(uptr)world_attack_actor);
             }
             return;
         }
@@ -231,8 +230,21 @@ static void world_monster_damage(void *manager,void *attack,void *target,void *p
 #endif
 }
 static void (*world_original_shell_position)(void *);
-typedef struct {unsigned shell,request,kind,helm_impact,fx_rank,fx_index;float until,point[3];} WShellPosition;
+typedef struct {unsigned shell,request,kind,helm_impact,fx_rank,fx_index;float until,point[3],helm_rate;} WShellPosition;
 static WShellPosition world_shell_positions[32];
+/* 371434 reads this float before multiplying the physical MV, independently
+ * of element. Only our active, matching shell may supply a colour bonus. */
+static float rise_helm_physical_rate(void *collider)
+{
+    if(!collider || word(collider,0xc)+0x13a8!=(uptr)collider)return 1.f;
+    for(unsigned i=0;i<32;++i){
+        const WShellPosition *p=world_shell_positions+i;
+        if((p->kind==1||p->kind==W_KICK_HELM_SHELL) && p->shell && p->shell+0x13a8==(uptr)collider &&
+           p->until>=world_elapsed && p->request==word((void *)(uptr)p->shell,0x136c))
+            return p->helm_rate;
+    }
+    return 1.f;
+}
 #if ML_WORLD_STYLE_ENHANCED && ML_WORLD_PRESENTATION
 static unsigned rise_contact_shell(void *attack,unsigned *tier,unsigned *index)
 {
@@ -366,34 +378,35 @@ static void world_follow_capture(void *a)
             if(d2<d1)bone=other;
         }
     }
-    int std_hurt=bone;
-    if(!helm)bone=world_nearest_bone(target,a);
-    const float *matrix=helm?world_bone(target,bone):bone<0?0:world_raw_bone(target,(unsigned)bone);
-    float point[3];
-    if(!matrix){HELM_CAPTURE_REJECT(4,(u32)bone);return;}
-    if(helm){
-        if(!world_inverse(matrix,(const float *)((uptr)a+0x3040),point)){
-            HELM_CAPTURE_REJECT(5,(u32)bone);
-            return;
+    const float *hit=(const float *)((uptr)a+0x3040);
+    WFollow record={.live=1,.target=(uptr)target,.uid=uid,.area=world.epoch,.tier=tier,
+                    .age=world_elapsed,.bone=bone};
+    if(!helm&&world.world_iai){
+        int nearest=world_nearest_bone(target,a);
+        const float *raw=nearest<0?0:world_raw_bone(target,(unsigned)nearest);
+        if(raw){
+            record.bone=nearest;
+            record.kind=world.counter_success||world_counter_seen?3:2;
+            for(unsigned k=0;k<3;++k)record.point[k]=hit[k]-raw[12+k];
         }
     }
-    else for(unsigned k=0;k<3;++k)point[k]=real(a,0x3040+4*k)-matrix[12+k];
-    /* Source big Iai owns one pending record2cf0, overwritten by a subsequent
-     * genuine contact. It does not emit one additional shell per target. */
-    WFollow *job=world_follow+(helm?world_helm_count:7);
-    /* Source2122682 rejects a still-positive slot.21226fc/212272a copies
-     * the previous slot's remaining timer, which freezes once it crosses0.
-     * An absolute deadline would continue ageing after emission and therefore
-     * mis-time a later blade contact following fallback shells. */
-    if(helm&&job->remaining>0){HELM_CAPTURE_REJECT(6,world_helm_count);return;}
-    float remaining=helm?(world_helm_count?world_follow[world_helm_count-1].remaining+.05f:.4f):.5f;
-    *job=(WFollow){.live=1,.target=(u32)(uptr)target,.uid=uid,.area=world.epoch,.tier=tier,
-        .kind=helm?1:(world.counter_success||world_counter_seen)?3:2,.bone=bone,
-        .point={point[0],point[1],point[2]},.remaining=remaining,.age=world_elapsed,.emitted=helm?world_helm_count:0};
-#if ML_WORLD_STYLE_ENHANCED
-    if(!helm && (world.counter_success||world_counter_seen)){
-        /* One attached IaiSuccess shell per actual blade contact, including
-         * colourless counters. The original slot 7 only retains the World FX. */
+    if(!record.kind){
+        const float *m=world_bone(target,bone);
+        if(!m||!world_inverse(m,hit,record.point)){HELM_CAPTURE_REJECT(5,(u32)bone);return;}
+        record.kind=helm?1:RISE_IAI_SHELL;
+        record.local=1;
+    }
+    if(!helm){
+        if(!std_iai_anchor.live||world.world_iai)std_iai_anchor=record;
+        if(world.world_iai){
+            if(!tier)return;
+            record.kind=world.counter_success||world_counter_seen?3:2;
+            record.remaining=.5f;
+            world_follow[7]=record;
+            log_event("world_follow_capture",(uptr)a,record.kind,tier,uid);
+            return;
+        }
+        if(!world.counter_success&&!world_counter_seen)return;
         unsigned id=u16(a,0x3054), entry=10;
         for(unsigned i=0;i<10;++i){
             if(rise_iai_contacts[i].target==(uptr)target && rise_iai_contacts[i].id==id &&
@@ -405,34 +418,26 @@ static void world_follow_capture(void *a)
             rise_iai_contacts[entry].target=(uptr)target;
             rise_iai_contacts[entry].id=id;
             rise_iai_contacts[entry].bind=bind_generation;
-            int hurt=std_hurt;
-            if(hurt==255)hurt=-1;
-            const float *m=world_bone(target,hurt);
-            float attached[3];
-            if(m && world_inverse(m,(const float *)((uptr)a+0x3040),attached)){
-                unsigned segment=0;
-                for(unsigned i=8;i<WORLD_FOLLOW_CAPACITY && segment<3;++i){
-                    WFollow *next=&world_follow[i];
-                    if(next->live)continue;
-                    *next=(WFollow){.live=1,.target=(uptr)target,.uid=uid,.area=world.epoch,.tier=1,.kind=RISE_IAI_SHELL,
-                        .emitted=segment,.bone=hurt,.remaining=(70+4*segment)/60.f,.age=world_elapsed,.rate=1.f,
-                        .point={attached[0],attached[1],attached[2]}};
-                    if(!segment&&!std_iai_anchor.live)std_iai_anchor=*next;
-                    ++segment;
-                }
-                log_event("rise_iai_mark",id,uid,segment,(u32)real(a,FRAME));
+            unsigned segment=0;
+            for(unsigned i=8;i<WORLD_FOLLOW_CAPACITY&&segment<3;++i){
+                if(world_follow[i].live)continue;
+                record.emitted=segment;
+                record.remaining=(70+4*segment)/60.f;
+                record.rate=1.f;
+                world_follow[i]=record;
+                ++segment;
             }
+            log_event("rise_iai_mark",id,uid,segment,(u32)real(a,FRAME));
         }
+        return;
     }
-#endif
+    WFollow *job=world_follow+world_helm_count;
+    if(job->remaining>0){HELM_CAPTURE_REJECT(6,world_helm_count);return;}
+    record.rate=mix_iceborne_colour[tier];
+    record.emitted=world_helm_count;
+    record.remaining=world_helm_count?world_follow[world_helm_count-1].remaining+.05f:.4f;
+    *job=record;
     if(helm){
-        #if ML_WORLD_PRESENTATION
-        if(!world_helm_count){
-            for(unsigned k=0;k<3;++k)world_helm_sound_point[k]=real(a,0x3040+4*k);
-            world_audio_blade(a,world_helm_sound_point);
-            if(world.move==W_LAND)world_audio_tail(a,1-(world_elapsed-world_helm_landed),world_helm_sound_point);
-        }
-#endif
         ++world_helm_count;
         for(unsigned i=0;i<10;++i)if(!world_primary_cooldown[i].target||world_primary_cooldown[i].target==(u32)(uptr)target){
             world_primary_cooldown[i]=(WPrimaryCooldown){(u32)(uptr)target,world_elapsed+1.5f/60};break;
@@ -468,26 +473,6 @@ static u32 world_monster_query(void *manager,void *attack,void *target)
         log_event("helm_trace_query_part",u16(attack,0x34),word(attack,0xac),world_attack_id,world_helm_count);
     }
 #endif
-#if ML_WORLD_PRESENTATION && !ML_WORLD_STYLE_ENHANCED
-    if(!own && byte(attack,0xb4)==1 && word(attack,0xb0)==(u32)(uptr)target){
-        for(unsigned i=0;i<32;++i){
-            WShellPosition *p=world_shell_positions+i;
-            if(!p->helm_impact||p->shell+0x13a8!=(u32)(uptr)attack||p->until<world_elapsed)continue;
-            void *shell=(void *)(uptr)p->shell;
-            if(p->request!=word(shell,0x136c)||!world.actor)continue;
-            world_helm_impact((void *)(uptr)world.actor,(const float *)((uptr)attack+0x20));
-            p->helm_impact=0;
-            log_event("world_helm_fx_contact",world.actor,p->shell,(u32)(uptr)target,p->request);
-            break;
-        }
-    }
-#endif
-#if ML_WORLD_PRESENTATION
-    if(own&&world.move==W_BIG&&byte(attack,0xb4)==1&&word(attack,0xb0)==(u32)(uptr)target){
-
-        world_iai_contact=1;
-    }
-#endif
     /* Query returns once per actual target, unlike polling the last-contact
      * field next update. The native pass owns every intersection and callback. */
 #if ML_WORLD_STYLE_ENHANCED
@@ -521,6 +506,11 @@ static unsigned world_burst(void *a,WFollow *job,const float *point)
         unsigned tier_row=135+job->tier;
         if(table&&word(table,8)>tier_row)hit=tier_row;
     }
+    /* Row 110 is repurposed for Rise's 17-MV slash. Use the intact
+     * World yellow shell as the template for the white follow-up. */
+    if(job->kind==2||job->kind==3){
+        if(job->tier==1)hit=111;
+    }
     if(job->kind==RISE_IAI_SHELL)shape=10; /* RCOL group 0: one origin-centred sphere, radius 1m. */
     if(!hit)return 0;
     void *manager=(void *)(uptr)*(u32 *)(main_base+0x1892550);if(!manager)return 0;
@@ -541,7 +531,7 @@ static unsigned world_burst(void *a,WFollow *job,const float *point)
     for(unsigned i=0;i<32;++i)if(!world_shell_positions[i].shell||world_shell_positions[i].until<world_elapsed){
         world_shell_positions[i]=(WShellPosition){.shell=(u32)(uptr)shell,.request=word(shell,0x136c),.kind=job->kind,.fx_rank=job->tier,.fx_index=job->emitted,
             .helm_impact=job->kind==1?1:(job->kind==2||job->kind==3)?2:0,
-            .until=world_elapsed+.6f,.point={point[0],point[1],point[2]}};break;
+            .helm_rate=job->rate,.until=world_elapsed+.6f,.point={point[0],point[1],point[2]}};break;
     }
     /* Native674404 uses byte7 as started and byte6 as burst count. 255
      * suppresses the Sakura repeat branch; each World job owns one contact.
@@ -560,7 +550,22 @@ static unsigned world_burst(void *a,WFollow *job,const float *point)
      * expire before the collision pass on a slow frame; native attack IDs
      * already prevent repeat damage to the same target. */
     float active=30.f;
+    if(job->kind==2||job->kind==3){
+        static const uint16_t normal[]={0,55,72,86},counter[]={0,80,84,86};
+        unsigned power=(job->kind==3?counter:normal)[job->tier];
+        *(uint16_t *)((uptr)collider+0x38)=power;
+        *(uint16_t *)((uptr)collider+0x9c)=power;
+        log_event("world_iai_follow",job->tier,power,job->kind,hit);
+    }
 #if ML_WORLD_STYLE_ENHANCED
+    if(job->kind==1||job->kind==W_KICK_HELM_SHELL){
+        /* Thrust follow-ups only. Keep the pre-spend Iceborne colour rate. */
+        static const uint16_t power[]={0,11,18,28};
+        uint16_t mv=job->kind==1?power[job->tier]:7;
+        *(uint16_t *)((uptr)collider+0x38)=mv;
+        *(uint16_t *)((uptr)collider+0x9c)=mv;
+        log_event("helm_physical",job->tier,job->emitted,mv,word(&job->rate,0));
+    }
     if(job->kind==RISE_IAI_SHELL){
         unsigned rank=word(a,0x3330);
         unsigned power=17*(100+(rank<=3?4*rank:0))/100;
@@ -570,7 +575,7 @@ static unsigned world_burst(void *a,WFollow *job,const float *point)
 #endif
     set_real(collider,0x5c,0);set_real(collider,0x60,active);
     put(collider,0x30,word(collider,0x30)|0x08000000u);
-    if(job->kind>=4)set_real(collider,0x98,real(collider,0x98)*job->rate);
+    if(job->kind>=4 && job->kind!=W_KICK_HELM_SHELL)set_real(collider,0x98,real(collider,0x98)*job->rate);
     if(job->kind==3)set_real(collider,0x98,real(collider,0x98)*1.3f);
     typedef float (__attribute__((pcs("aapcs-vfp"))) *ShellFloat)(void *,u32);
     float lifetime=((ShellFloat)(main_base+0x4a2ed0))(shell,0);
@@ -611,7 +616,7 @@ static void world_follow_tick(void *a,float dt)
         if(!(job->remaining>0)){job->live=0;continue;}
         job->remaining-=dt;
         if(job->remaining<=0){
-            unsigned rotate=job->kind==1||job->kind==RISE_IAI_SHELL;
+            unsigned rotate=job->local;
             const float *m=rotate?world_bone(target,job->bone):world_raw_bone(target,(unsigned)job->bone);
             if(!m){job->live=0;continue;}
             float point[3];for(unsigned k=0;k<3;++k)
@@ -623,18 +628,13 @@ static void world_follow_tick(void *a,float dt)
                 for(unsigned j=world_helm_count;j<7;++j)if(!world_follow[j].live){
                     world_follow[j]=*job;world_follow[j].emitted=j;world_follow[j].remaining=.05f;
                 }
+                /* Slots 0..6 are reserved for Helm Breaker. Start newly
+                 * filled slots on the next tick and still process Iai at 7. */
+                i=6;
             }
-#if ML_WORLD_STYLE_ENHANCED
-            if(job->kind==2||job->kind==3){
-                /* Original delayed Iai shell displayed one World impact.
-                 * Keep it at its old time, independently of the three hits. */
-#if ML_WORLD_PRESENTATION
-                /* IaiSuccess effect UserData has no additional shell main effect (-999/-999). */
-#endif
-                job->live=0;continue;
-            }
-#endif
-            if(job->tier){
+            /* Sunbreak IaiSuccess uses the same RCOL 3 at every colour,
+             * including an uncoloured start. World still requires a level. */
+            if(job->tier || job->kind==RISE_IAI_SHELL){
 #if ML_WORLD_HELM_TRACE
                 if(!world_burst(a,job,point)&&job->kind==1)
                     log_event("helm_trace_burst_reject",(u32)(uptr)a,job->emitted,job->tier,job->uid);

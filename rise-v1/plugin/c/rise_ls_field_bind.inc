@@ -88,13 +88,14 @@ static unsigned rise_step_kind(void *actor)
     return RISE_STEP_NONE;
 }
 
-static unsigned rise_evade_step_slot(void *actor)
+static const struct LsEvadeStep *rise_evade_step(void *actor,unsigned *direction)
 {
     if(u16(actor,STATE)!=1||!(byte(actor,DRAWN)&1))return 0;
     unsigned action=u16(actor,ACTION);
     if(action!=LS_FIELD_STEP_ACTION&&action!=LS_FIELD_STEP_HIGH_ACTION)return 0;
     unsigned slot=ml_ls_motion_source_slot((u32)(uptr)actor,u16(actor,MOTION));
-    return ls_evade_step_row(slot)?slot:0;
+    if(direction)*direction=slot;
+    return ls_evade_step_row(slot);
 }
 
 static unsigned rise_moving_sheathe_bound(void *actor)
@@ -204,7 +205,7 @@ static void rise_step_lift(void *actor,const MLObservation *o)
     static void *owner;
     static unsigned generation;
     unsigned kind=rise_step_kind(actor);
-    const struct LsEvadeStep *evade=ls_evade_step_row(rise_evade_step_slot(actor));
+    const struct LsEvadeStep *evade=rise_evade_step(actor,0);
     if(!kind&&!evade){if(owner==actor)owner=0;return;}
     if((kind==RISE_STEP_SMALL&&!evade)||(owner==actor&&generation==o->bind_generation)||
        o->animation_frame>1.f)return;
@@ -224,12 +225,12 @@ static void rise_step_lift(void *actor,const MLObservation *o)
 static void rise_evade_step_turn(void *actor,const MLObservation *o)
 {
     if(ls_evade_step_facing.actor!=actor)return;
-    unsigned slot=rise_evade_step_slot(actor);
-    if(slot!=ls_evade_step_facing.slot||byte(actor,AREA)!=ls_evade_step_facing.area){
+    unsigned slot;
+    const struct LsEvadeStep *row=rise_evade_step(actor,&slot);
+    if(!row||slot!=ls_evade_step_facing.slot||byte(actor,AREA)!=ls_evade_step_facing.area){
         ls_evade_step_facing.actor=0;
         return;
     }
-    const struct LsEvadeStep *row=ls_evade_step_row(slot);
     float frame=o->animation_frame-row->main_frames;
     if(slot==row->back){
         ml_ls_evade_step_turn((u32)(uptr)actor,ls_evade_step_facing.heading,frame);
@@ -250,9 +251,9 @@ static void rise_evade_step_turn(void *actor,const MLObservation *o)
 
 static unsigned rise_evade_step_exit(void *actor,const MLObservation *o)
 {
-    unsigned slot=rise_evade_step_slot(actor);
-    if(!slot||o->magnitude<50||real(actor,0x44)>real(actor,0x10f0)+1.f)return 0;
-    const struct LsEvadeStep *row=ls_evade_step_row(slot);
+    unsigned slot;
+    const struct LsEvadeStep *row=rise_evade_step(actor,&slot);
+    if(!row||o->magnitude<50||real(actor,0x44)>real(actor,0x10f0)+1.f)return 0;
     unsigned back=slot==row->back;
     if(o->animation_frame<row->main_frames+(back?30.f:20.f)||
        !ml_ls_evade_gait_ready((u32)(uptr)actor))return 0;

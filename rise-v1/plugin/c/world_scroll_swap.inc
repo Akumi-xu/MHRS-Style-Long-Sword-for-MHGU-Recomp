@@ -13,9 +13,9 @@ static WDecision w_swap_begin(WState *s,const WObservation *o)
     WDecision earned=w_leave(s);
     s->move=W_SCROLL_SWAP;s->heading=o->base.heading;s->swap_page=o->scroll_target;
     s->consumed|=o->base.held;
-    const unsigned sprint=o->state==2&&o->base.native_action==2;
-    WDecision swap=w_swap_motion(s,o->drawn?W_SWAP_DRAWN:
-        sprint?W_SWAP_SPRINT:W_SWAP_SHEATHED,W_ENTER);
+    /* The sheathed clip includes the wind-up. Playing the sprint clip first
+     * restarts that gesture when the sheathed motion takes over at frame 32. */
+    WDecision swap=w_swap_motion(s,o->drawn?W_SWAP_DRAWN:W_SWAP_SHEATHED,W_ENTER);
     if(from_foresight||o->evade_slot||o->evade_gait_slot||o->thrust_followup)swap.blend=10;
     return combine(earned,swap);
 }
@@ -112,10 +112,6 @@ static WDecision w_swap_step(WState *s,const WObservation *o,unsigned pressed)
      * so native Spirit I supplies the single visible strike and its hit. */
     const float handoff=source==W_SWAP_SPIRIT_START?14:w_clip(source)->length-1;
     const unsigned ending=b->motion_finished||frame>=handoff;
-    if(source==W_SWAP_SPRINT){
-        if(ending)return w_swap_motion(s,W_SWAP_SHEATHED,W_MOTION);
-        return (WDecision){0};
-    }
     /* The native follow owns the hit, gauge cost and subsequent commands. */
     if(source==W_SWAP_UPPER_START||source==W_SWAP_SPIRIT_START){
         if(!ending)return (WDecision){0};

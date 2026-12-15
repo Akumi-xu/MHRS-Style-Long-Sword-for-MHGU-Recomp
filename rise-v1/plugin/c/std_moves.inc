@@ -32,6 +32,10 @@ static void std_native(void *a,const float *b,unsigned m,unsigned act,float f,un
     for(unsigned i=0;i<sizeof(std_windows)/sizeof(*std_windows);i++){
         const StdWindow *r=std_windows+i;
         if(m!=r->motion||f<r->open||f>=r->close)continue;
+#ifdef STD_ORBIT
+        if(sv.paid&&b&&(r->tag==30||r->tag==32||r->tag==33)&&f<r->open+6)
+            std_gu_emit(a,r->tag==32?10:9,b+12,u16(a,HEADING),8);
+#endif
         if(r->tag==13)std_blade(a,b,tier,.5f,.94f,0,f);
         else std_blade(a,b,tier,r->tag>=30?1.27f:r->tag==21?.7f:1.f,1,r->tag,f);
         return;
@@ -53,6 +57,7 @@ static void std_blossom(void *a,unsigned kind){
     for(unsigned k=0;k<3;k++)sv.bloom[k]=real(a,0x3040+k*4);
     sv.bloom_yaw=(short)u16(a,HEADING)*.0000958738f;
     sv.blossom=9;
+    sv.petals|=1u<<(kind==W_SAKURA_FIRST_SHELL?2:3);
     log_event("std_blossom",kind,sv.area,world_hit,sv.tier);
 }
 static void std_light_event(unsigned bit,unsigned src,float f,unsigned joint){
@@ -110,7 +115,12 @@ static void std_cast_line(void *a,unsigned src,float frame,const float *h,float 
 }
 static void std_water(void *a,float f){
     if(f>=205)return;
-    // Keep the web fixed. Fade the radiance, never shrink geometry back onto the hunter.
+    /* EPV 4020 uses the cast root. The retreat opens space between the
+       moving hunter and this fixed web. Never chase the torso or camera. */
+    if(!sv.wire_start){
+        sv.wire_start=1;
+        log_event("std_web",sv.heading,word(sv.anchor,0),word(sv.anchor,4),word(sv.anchor,8));
+    }
     for(unsigned i=0;i<9;i++){
         const float *key=silk_schedule[i];
         float age=f-key[0],life=key[1],peak=key[3];
@@ -131,9 +141,15 @@ static void std_water(void *a,float f){
         unsigned time=(unsigned)(f-26)+j*15,rail=(time/43)&1;
         float t=(time%43)/42.f;
         const float (*curve)[3]=moon_rails[j][rail];
-        float point[2][3];
-        for(unsigned i=0;i<2;i++){
-            float u=(j==1?1-t:t)*13+3*i;
+        if(t<=.07f||t>=.93f)continue;
+        /* Follow all 13 samples along the web. No unrelated world-X sway
+           and no jump across the endpoints when changing rails. */
+        float span=3.f;
+        if(t<.2f)span*= (t-.07f)/.13f;
+        if(t>.8f)span*= (.93f-t)/.13f;
+        float (*point)[3]=sv.paths[j];
+        for(unsigned i=0;i<13;i++){
+            float u=(j==1?1-t:t)*13+1.5f+span*(i/12.f-.5f);
             unsigned n=(unsigned)u;
             if(n>=16)n=15;
             float v[3];
@@ -142,7 +158,7 @@ static void std_water(void *a,float f){
             point[i][1]=sv.anchor[1]+v[1];
             point[i][2]=sv.anchor[2]+cs*v[2]-sn*v[0];
         }
-        if(t>.07f&&t<.93f)std_thread(a,j,point[0],point[1],0,f);
+        stock_body_emit(a,0x5924+j,point[6],0);
     }
 }
 static void std_tempered(void *a,const float *root,const float *hand,float f,float yaw,unsigned tier,const float *b){
@@ -195,14 +211,25 @@ static void std_tempered(void *a,const float *root,const float *hand,float f,flo
 }
 static void std_harvest_cast(void *a,float f,const float *left,float yaw){
     if(f>=10&&f<86){
-        std_show(a,74,left,yaw,0,.21f*f,.42f+.005f*f);
-        const unsigned starts[]={16,30,36};
-        for(unsigned j=0;j<3;j++){
-            float age=f-starts[j];
-            if(age<0)continue;
-            float phase=age*(j==1?-.118f:.14f);
-            float radius=.58f+.012f*age;
-            std_show(a,104+j,left,yaw+phase,.42f+j*.42f,phase*.58f,radius);
+        /* A thin winding starts at the wrist. Let it fold into the first
+           outgoing ripple instead of dropping three full rings at once. */
+        float gather=f>71?(86-f)/15.f:1.f;
+#ifdef STD_ORBIT
+        /* The core brightens as the windings contract, then dissolves
+           into the expanding ripple as the wrist opens. */
+        if(f<38)stock_body_emit(a,0x6a00+(unsigned)((f-10)*.5f),left,0);
+        if(f>=74)stock_body_emit(a,0x6a00+(unsigned)(f-74),left,0);
+#else
+        std_show(a,74,left,yaw,0,.12f*f,.31f+.0035f*f);
+#endif
+        for(unsigned j=0;j<2;j++){
+            float age=f-(16+18*j);
+            if(age<=0)continue;
+            float u=age<18?age/18.f:1.f;
+            float radius=(.72f+.004f*age)*u*u*(3-2*u)*gather;
+            if(radius<.04f)continue;
+            float phase=age*(j?-.067f:.086f);
+            std_show(a,104+j,left,yaw+phase,.44f+j*.30f,phase*.44f,radius);
         }
     }
     if(f>=82&&f<107){
@@ -221,7 +248,7 @@ static void std_harvest_cast(void *a,float f,const float *left,float yaw){
             float p[]={origin[0],origin[1]-.52f*age,origin[2]};
             unsigned base=age<7?107:age<13?176:180;
             std_show(a,base+j,p,yaw+.091f*age+j*1.59f,.055f*(j-1.f),0,
-                     .17f+(3.38f-.19f*j)*progress);
+                     .07f+(3.48f-.19f*j)*progress);
         }
     }
 }
@@ -229,15 +256,21 @@ static void std_helm_air(void *a,const float *b,const float *cog,unsigned src,fl
     unsigned tier=sv.silk_tier;
     if(!tier||tier>3)return;
     if(src==W_KICK_HELM_RISE&&f<76){
-        if(f<58){
+        if(f>=0&&f<58){
+#ifdef STD_ORBIT
+            /* Match the pre-spend blade colour. Collapse into the weapon
+               just as the independent tip flash takes over. */
+            std_helm_orbit(a,cog,b,tier,(unsigned)f,f>42?(f-42)/16.f:0.f);
+#else
             float scale=f<8?.45f+f*.08f:f<39?1.09f:(58-f)*.057f;
             std_show(a,152+tier,cog+12,yaw+f*.122f,0,0,scale);
+#endif
         }
         if(f>=42&&b){
             float p[3];
             for(unsigned k=0;k<3;k++)p[k]=b[12+k]+b[8+k]*168;
             float t=(f-42)/34;
-            std_show(a,156+tier,p,yaw,.2f,t*1.55f,.18f+.98f*t*t);
+            std_show(a,156+tier,p,yaw,.2f,t*1.55f,.15f+.59f*t*t);
             if(f>=53)std_blade(a,b,tier,.63f,1,18,f);
         }
         return;
@@ -303,18 +336,30 @@ static void std_rim_prepare(void *a){
     }
     log_event("std_rim",sv.moon.serial,total,sv.moon.slots,128);
 }
+/* A single clock and ground sample for the contour and moving threads.
+ * Cache only connected points actually requested during this emission. */
+typedef struct { unsigned valid[4]; float point[128][3]; } StdRimFrame;
+static inline const float *std_rim_cached(StdRimFrame *frame,unsigned sector,float elapsed){
+    unsigned i=sector&127, bit=1u<<(i&31);
+    if(!(frame->valid[i>>5]&bit)){
+        std_rim_point(i,elapsed,frame->point[i]);
+        frame->valid[i>>5]|=bit;
+    }
+    return frame->point[i];
+}
 static void std_rim_emit(void *a,float elapsed,unsigned warning){
+    static StdRimFrame cache;
+    for(unsigned k=0;k<4;k++)cache.valid[k]=0;
     for(unsigned j=0;j<sv.moon.slots;j++){
         unsigned begin=sv.moon.start[j],span=sv.moon.span[j];
         float (*line)[3]=sv.moon.lines[j];
-        float p[3],q[3];
         for(unsigned v=0;v<=16;v++){
             unsigned u=span*v,whole=u>>4,sector=begin+whole;
-            std_rim_point(sector,elapsed,p);
+            const float *p=std_rim_cached(&cache,sector,elapsed);
             if(!(u&15)){
                 for(unsigned k=0;k<3;k++)line[v][k]=p[k];
             }else{
-                std_rim_point(sector+1,elapsed,q);
+                const float *q=std_rim_cached(&cache,sector+1,elapsed);
                 for(unsigned k=0;k<3;k++)line[v][k]=p[k]+(q[k]-p[k])*(u&15)/16.f;
             }
         }
@@ -330,10 +375,10 @@ static void std_rim_emit(void *a,float elapsed,unsigned warning){
         for(;v<13;v++){
             unsigned sector=(phase-v)&127;
             if(!sv.moon.connected[sector])break;
-            float *p=sv.paths[4+j][v],next[3];
-            std_rim_point(sector,elapsed,p);
-            std_rim_point(sector+1,elapsed,next);
-            for(unsigned k=0;k<3;k++)p[k]+=(next[k]-p[k])*mix;
+            float *p=sv.paths[4+j][v];
+            const float *from=std_rim_cached(&cache,sector,elapsed);
+            const float *next=std_rim_cached(&cache,sector+1,elapsed);
+            for(unsigned k=0;k<3;k++)p[k]=from[k]+(next[k]-from[k])*mix;
             // A light, drifting strand peels away and rejoins at the tips.
             p[1]+=world_sin(v*2730)*(14+10*world_sin(v*3900+(unsigned)(elapsed*420)+j*16384));
         }
@@ -354,7 +399,10 @@ static void std_field(void *a,int casting,const float *cog){
         unsigned age=(unsigned)(elapsed-88);
         if(!sv.moon.edges){
             if(!casting)return;
-            for(unsigned k=0;k<3;k++)sv.moon.cog[k]=cog[12+k];
+            for(unsigned k=0;k<3;k++){
+                sv.moon.cog[k]=cog[12+k];
+                sv.moon.center[k]=world_harvest.center[k];
+            }
             sv.moon.edges=1;
             log_event("std_moon",1,age,(unsigned)(elapsed*100),sv.moon.serial);
         }
@@ -419,11 +467,16 @@ static void std_special(void *a,const float *b,const float *cog,float f,unsigned
         const float *h=hand?hand+12:cog+12;
         if(src==W_SAKURA_CUT){
             if(f<20||(f>=28&&f<49))std_blade(a,b,tier,1.22f,1,f<20?36:37,f);
+#ifdef STD_ORBIT
+            if(f>=2&&f<15)std_gu_emit(a,11,cog+12,u16(a,HEADING),64);
+            if(f>=30&&f<44)std_gu_emit(a,12,cog+12,u16(a,HEADING),128);
+#else
             if(f<18)std_show(a,45,cog+12,yaw+f*.17f,0,0,.68f);
+#endif
         }else if(src==W_KICK_DRAW||src==W_SAKURA_DRAW)
             std_cast_line(a,src,f,h,yaw);
         else if(src==W_KICK_MISS&&f>=6&&f<21)std_blade(a,b,tier,.7f,1,17,f);
-        else if((src==W_KICK_HIT&&f>=66)||src==W_KICK_DROP)std_blade(a,b,tier,.9f,1,26,f);
+        else if((src==W_KICK_HIT&&f>=66)||src==W_KICK_DROP)std_blade(a,b,tier,.9f,1,19,f);
         else if(src==W_KICK_HELM_RISE||src==W_KICK_HELM_CUT||src==W_KICK_HELM_FALL)
             std_helm_air(a,b,cog,src,f,yaw);
         else if(src==W_SERENE_WAIT)std_water(a,f);
@@ -431,6 +484,9 @@ static void std_special(void *a,const float *b,const float *cog,float f,unsigned
             if(f>=18&&f<24){
                 float root[]={real(a,0x40),real(a,0x44),real(a,0x48)};
                 std_light_event(0,src,f,0);
+#ifdef STD_ORBIT
+                std_gu_emit(a,14,cog+12,u16(a,HEADING),64);
+#endif
                 std_show(a,67+(unsigned)(f-18),root,yaw,0,0,1);
             }
             std_blade(a,b,tier,1.48f,1,39,f);

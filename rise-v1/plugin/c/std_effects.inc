@@ -7,12 +7,19 @@
 #define STD_AURA 1
 #define STD_AZURE 1
 #define STD_PRISM 1
-enum { STD_COUNT=216 };
+#define STD_ORBIT 1
+enum { STD_COUNT=245 };
+enum { STD_THREAD_FIRST=223, STD_ICE_CORE=STD_COUNT-2, STD_ICE_EDGE=STD_COUNT-1 };
 static void *std_res[STD_COUNT];
 static unsigned std_cast_tier;
-/* Only v00..v99, w00..w99 and the private x series are standard poses. Confirm the complete
+/* Register the v, w and x series plus the seven charge curves. Confirm the complete
    path when registering, and pointer identity on every draw. */
 static unsigned std_resource_index(const char *n){
+#ifdef STD_ORBIT
+    /* The seven former seated flashes now resolve to independent curves. */
+    if(n[7]=='l' && n[13]=='h' && n[17]=='6' && n[18]=='8' && n[19]=='0'
+       && (unsigned)(n[20]-'1')<7)return 216+(n[20]-'1');
+#endif
     if(n[7]!='l'||(n[13]!='v'&&n[13]!='w'&&n[13]!='x')||
        (unsigned)(n[14]-'0')>9||(unsigned)(n[15]-'0')>9)return STD_COUNT;
     return (n[13]=='x'?200:n[13]=='w'?100:0)+10*(n[14]-'0')+(n[15]-'0');
@@ -21,6 +28,14 @@ static void std_bind(void *r){
     const char *n=(const char *)r+8;
     unsigned id=std_resource_index(n);
     if(id>=STD_COUNT)return;
+#ifdef STD_ORBIT
+    if(id>=216&&id<STD_THREAD_FIRST){
+        char orbit[]="effect/lsstd/haze6801_p";
+        orbit[20]=n[20];
+        if(world_resource_path(n,orbit))std_res[id]=r;
+        return;
+    }
+#endif
     char path[]="effect/lsstd/v00_p";
     path[13]=n[13];path[14]=n[14];path[15]=n[15];
     if(world_resource_path(n,path))std_res[id]=r;
@@ -30,8 +45,12 @@ typedef struct {float p[3],yaw,roll,pitch,size,length;} StdPose;
 static StdPose std_pose[STD_COUNT];
 static struct {
     void *actor;
-    unsigned area,binding,serial,tier,rank,age,impact,hit_tier,seq,charge,iai_tier;
-    float point[3],angle;
+    unsigned area,binding,serial,tier,rank,age,seq,charge,iai_tier;
+    struct {
+        float p[3],angle,scale;
+        unsigned id,life;
+    } hits[4]; /* regular, Harvest Moon, Sakura I and II use distinct pose IDs */
+    unsigned petals;
     float tip[17][3],inner[17][3],grip[17][3],sample;
     float paths[10][13][3],anchor[3],last_frame;
     unsigned heading,wire_start,charged,blossom,silk_logged;
@@ -49,8 +68,7 @@ static struct {
         float point[3],yaw;
         unsigned index,tier,life;
     } fracture[2];
-    unsigned page,aiki,silk_tier,cut_id;
-    float cut_scale;
+    unsigned page,aiki,silk_tier;
 #ifdef STD_GU_LINE
 #ifdef STD_SPIRIT_BODY
     unsigned aura_started;
@@ -59,10 +77,16 @@ static struct {
 #ifdef STD_AZURE
     struct {unsigned live,pending,next,sacred;float born,p[3];} lock;
 #endif
+#ifdef STD_ORBIT
+    struct {float line[3][33][3];unsigned phase,last,wisp,clock,air,pulse;} orbit;
+#endif
     struct {unsigned events,hold,next,tail;float born,anchor[3],fade_start;} aura;
 #endif
     unsigned draw_credit;
     struct { unsigned locked,heading; float center[3],line[2][33][3]; } round;
+#ifdef STD_ORBIT
+    struct { unsigned stroke,yaw; float born,air_start,tip[3],floor; } helm;
+#endif
     struct { unsigned active,next; float start; } swap;
 #endif
 #ifdef STD_SHARED_SPIRIT
@@ -90,16 +114,17 @@ static void std_helm_hit(void *a,const float *p,unsigned tier,unsigned index){
 }
 static void std_hit(void *a,const float *p,unsigned shell){
     if(a!=sv.actor||byte(a,AREA)!=sv.area||!iai_handle)return;
-    for(unsigned k=0;k<3;k++)sv.point[k]=p[k];
-    sv.impact=6;sv.hit_tier=shell==RISE_IAI_SHELL?sv.iai_tier:sv.tier;
-    sv.cut_scale=1;sv.cut_id=4+sv.hit_tier;
-    if(shell==W_SAKURA_FIRST_SHELL||shell==W_SAKURA_SECOND_SHELL){
-        sv.cut_id=49;sv.cut_scale=.54f;sv.impact=4;
-    }else if(shell==W_HARVEST_SHELL){
-        sv.cut_id=48;sv.cut_scale=.57f;sv.impact=4;
-    }
-    sv.angle=(++sv.seq&1)?.86f:-.72f;
-    log_event("std_cut",shell,sv.hit_tier,sv.seq,world_hit);
+    unsigned slot=shell==W_HARVEST_SHELL?1:shell==W_SAKURA_FIRST_SHELL?2:
+                  shell==W_SAKURA_SECOND_SHELL?3:0;
+    unsigned tier=shell==RISE_IAI_SHELL?sv.iai_tier:sv.tier;
+    __typeof__(sv.hits[0]) *h=sv.hits+slot;
+    for(unsigned k=0;k<3;k++)h->p[k]=p[k];
+    h->life=slot?4:6;
+    h->scale=slot==1?.57f:slot?.47f:1.f;
+    h->id=slot?47+slot:4+tier;
+    ++sv.seq;
+    h->angle=slot>=2?(slot==2?.69f:-.57f):(sv.seq&1)?.86f:-.72f;
+    log_event("std_cut",shell,tier,sv.seq,world_hit);
 }
 static void std_show(void *a,unsigned id,const float *p,float yaw,float pitch,float roll,float size){
     if(id>=STD_COUNT||!std_res[id]||size<=0)return;
@@ -107,11 +132,28 @@ static void std_show(void *a,unsigned id,const float *p,float yaw,float pitch,fl
     *q=(StdPose){{p[0],p[1],p[2]},yaw,roll,pitch,size,size};
     stock_body_emit(a,0x5900+id,p,0);
 }
+#ifdef STD_ORBIT
+/* Finite stock model effects. Each cue has one owner on the motion clock,
+   including entries reached after a buffered cancel or a short hit stop. */
+static void std_gu_emit(void *a,unsigned id,const float *p,unsigned yaw,unsigned bit){
+    if(!p||(sv.aura.events&bit))return;
+    sv.aura.events|=bit;
+    uptr proof=stock_body_emit(a,0x7000+id,p,yaw);
+    log_event("std_gu_layers",id,sv.serial,sv.tier,!!proof);
+}
+#endif
 static int std_strip(void *g,unsigned id);
 static int std_draw(unsigned i,void *g,void *effect,void *r){
     if(!iai_handle||!sv.actor||iai_manager!=*(void **)(main_base+0x18509e8))return 0;
     const char *name=(const char *)r+8;
     if(name[0]!='e')return 0;
+#ifdef STD_ORBIT
+    /* A charge pulse must not be left behind when the hunter steps. */
+    if(name[7]=='l'&&name[9]=='n'&&
+       (world_resource_path(name,"effect/lsnative/bud")||world_resource_path(name,"effect/lsnative/rise")))
+        return !sv.orbit.pulse||!sv.aura.hold||!world_bound||world.move!=W_SACRED||
+               (world.source!=W_SACRED_CHARGE&&world.source!=W_SACRED_CHARGE_LOOP);
+#endif
     if(name[7]=='p'){
         if(name[10]!='w'||name[11]!='0'||name[12]!='7')return 0;
         const char *path=name[18]=='0'?"effect/pl/w07/w07_000":
@@ -190,19 +232,20 @@ static void std_path(float dst[][3],float src[][3],unsigned n,unsigned curved){
         float t=(at-accumulated[i])/(accumulated[i+1]-accumulated[i]);
         const float *a=i?src[i-1]:src[i],*b=src[i];
         const float *c=i+1<sv.count?src[i+1]:b,*d=i+2<sv.count?src[i+2]:c;
-        float origin[3],arm[3];
+        float arm[3];
         for(unsigned k=0;k<3;k++){
-            float m=(c[k]-a[k])*.5f,r=(d[k]-b[k])*.5f,l=c[k]-b[k];
-            dst[j][k]=b[k]+t*(m+t*(3*l-2*m-r+t*(m+r-2*l)));
             if(curved){
                 /* Clamped cubic B-spline rounds off abrupt changes in the
                    hunter's velocity. Keep both ends pinned to the blade. */
                 float u=1-t;
                 float x=i?a[k]:2*b[k]-c[k],y=i+2<sv.count?d[k]:2*c[k]-b[k];
                 dst[j][k]=(x*u*u*u+b[k]*(4-6*t*t+3*t*t*t)+c[k]*(4-6*u*u+3*u*u*u)+y*t*t*t)/6;
+                float origin=sv.grip[i][k]+t*(sv.grip[i+1][k]-sv.grip[i][k]);
+                arm[k]=dst[j][k]-origin;
+            }else{
+                float m=(c[k]-a[k])*.5f,r=(d[k]-b[k])*.5f,l=c[k]-b[k];
+                dst[j][k]=b[k]+t*(m+t*(3*l-2*m-r+t*(m+r-2*l)));
             }
-            origin[k]=sv.grip[i][k]+t*(sv.grip[i+1][k]-sv.grip[i][k]);
-            arm[k]=dst[j][k]-origin[k];
         }
         /* Keep the interpolated point on the blade's sphere around the
            moving grip. Otherwise fast sweeps cut straight across the arc. */
@@ -213,6 +256,25 @@ static void std_path(float dst[][3],float src[][3],unsigned n,unsigned curved){
                 dst[j][k]+=arm[k]*(radius/len-1)*.72f;
         }
     }
+}
+/* Separate GU emitters keep their own origins and widths. Reuse only the
+ * sampled tip spline for the identical pose, never a live particle. */
+static struct {
+    unsigned count,n,curved;
+    float points[33][3],grip[3],tip[3];
+} std_sweep;
+static const float (*std_tip_curve(unsigned n,unsigned curved))[3]{
+    if(std_sweep.count==sv.count && std_sweep.n==n && std_sweep.curved==curved){
+        unsigned k=0;
+        while(k<3 && std_sweep.tip[k]==sv.tip[0][k] && std_sweep.grip[k]==sv.grip[0][k])k++;
+        if(k==3)return std_sweep.points;
+    }
+    std_path(std_sweep.points,sv.tip,n,curved);
+    std_sweep.count=sv.count;std_sweep.n=n;std_sweep.curved=curved;
+    for(unsigned k=0;k<3;k++){
+        std_sweep.tip[k]=sv.tip[0][k];std_sweep.grip[k]=sv.grip[0][k];
+    }
+    return std_sweep.points;
 }
 static int std_strip(void *g,unsigned id){
     unsigned kind=id/4,n=id>=128?17:id>=54?33:kind==2?3:(kind==7||kind==8)?33:kind>=6?13:9,off=u16(g,0xd4);
@@ -238,6 +300,15 @@ static int std_strip(void *g,unsigned id){
 #ifdef STD_DETAIL
 #ifdef STD_GU_LINE
 #ifdef STD_VEIL
+#ifdef STD_ORBIT
+    if(id>=STD_THREAD_FIRST){
+        if(mix_iai_strip(id,particle,path))samples=path;
+        else samples=sv.round.line[id!=STD_ICE_CORE];
+    }else if(id>=216){
+        if(!sv.aura.hold&&!sv.orbit.air)return 1;
+        samples=sv.orbit.line[id>=220?2:id==219];
+    }else
+#endif
     if(id>=208){
         unsigned layer=(id-208)/4;
         samples=sv.round.line[layer];
@@ -246,7 +317,7 @@ static int std_strip(void *g,unsigned id){
     if(id>=200){
         unsigned count=sv.count;
         if(count<2||!sv.paid)return 1;
-        std_path(path,sv.tip,33,1);
+        samples=std_tip_curve(33,1);
     }else
 #endif
     if(id>=190){
@@ -274,7 +345,9 @@ static int std_strip(void *g,unsigned id){
             path[j][k]=b[12+k]+(14+84*j*reach)*b[8+k];
     }else{
         if(sv.count<2||!sv.trail)return 1;
-        std_path(path,(kind==5||(kind==6&&sv.trail>=3&&sv.trail<=5))?sv.inner:sv.tip,n,kind>=7);
+        if(kind==5||(kind==6&&sv.trail>=3&&sv.trail<=5))
+            std_path(path,sv.inner,n,kind>=7);
+        else samples=std_tip_curve(n,kind>=7);
     }
     for(unsigned j=0;j<2;j++)for(unsigned v=0;v<n;v++)for(unsigned k=0;k<3;k++){
         float origin=real(particle,0x20+j*16+k*4);
@@ -283,7 +356,7 @@ static int std_strip(void *g,unsigned id){
     static unsigned seen[(STD_COUNT+31)/32];
     unsigned bit=1u<<(id&31);
     if(!(seen[id>>5]&bit)){
-        seen[id>>5]|=bit;log_event("std_strip",id,n,off,u16(sv.actor,MOTION));
+        seen[id>>5]|=bit;log_event(id>=STD_THREAD_FIRST?"std_ice_ribbon":"std_strip",id,n,off,u16(sv.actor,MOTION));
     }
     return 0;
 }
@@ -306,6 +379,7 @@ static void std_blade(void *a,const float *b,unsigned tier,float size,float reac
         if(tag)log_event("std_trail",tag,tier,(unsigned)(f*100),u16(a,MOTION));
     }
     if(tag&&(!sv.count||sv.sample!=f)){
+        std_sweep.count=0;
         unsigned depth=tag==1?17:spirit?9:tag>=3&&tag<=5?tag+4:tag>=10&&tag<20?3:tag>=30?7:5;
 #ifdef STD_GU_LINE
         if(spirit)depth=tag==1?16:10;
@@ -332,7 +406,8 @@ static void std_blade(void *a,const float *b,unsigned tier,float size,float reac
         if(sv.count>1){
             const float *v=sv.tip[0],*p=sv.count==2?sv.tip[1]:sv.last_tip;
             float speed=std_length(v[0]-p[0],v[1]-p[1],v[2]-p[2]);
-            for(unsigned k=0;k<3;k++)sv.last_tip[k]=v[k];if(sv.count==2)sv.line_depth=sv.line_age=0;
+            for(unsigned k=0;k<3;k++)sv.last_tip[k]=v[k];
+            if(sv.count==2)sv.line_depth=sv.line_age=0;
             if(speed>17){
                 sv.line_age=0;sv.line_depth=sv.count;
             }else if(sv.line_depth)sv.line_age++;
@@ -382,7 +457,7 @@ void ml_std_after_update(void){
            playable movement update. Do nothing on the title or in town. */
         if(rise_ls_control_mode && std_quest_stage()==2 && world_scroll_actor() && std_can_release()){
             std_core_part(STD_ATTACK);
-            std_bank_part(&std_media,&std_media_cursor,"arc/forge/rise_ls_vfx_data",2684,0);
+            std_bank_part(&std_media,&std_media_cursor,"arc/forge/rise_ls_vfx_data",STD_MEDIA_COUNT,0);
         }
         return;
     }
@@ -395,7 +470,12 @@ void ml_std_after_update(void){
     __atomic_store_n(&std_mix_owner,0,__ATOMIC_RELAXED);
     std_release_bank(stage);
 }
+#include "mix_strokes.inc"
 static void std_tick(void *a){
+#ifdef STD_ORBIT
+    sv.orbit.air=0;
+#endif
+    std_sweep.count=0;
     if(!a||!local_guild(a)||(short)u16(a,HP)<=0){sv.actor=0;__atomic_store_n(&std_mix_owner,0,__ATOMIC_RELAXED);return;}
     u32 sound_owner=rise_ls_extra_request?(u32)(uptr)a:0;
     __atomic_store_n(&std_mix_owner,sound_owner,__ATOMIC_RELAXED);
@@ -454,9 +534,17 @@ static void std_tick(void *a){
                 hit->yaw+.42f*hit->index,0,last?0:(slot?-.17f:.17f),size);
             --hit->life;
         }
-        if(sv.impact){
-            std_show(a,sv.cut_id,sv.point,yaw,0,sv.angle,sv.cut_scale*(.4f+.12f*sv.impact));
-            sv.impact--;
+        for(unsigned slot=0;slot<4;slot++){
+            __typeof__(sv.hits[0]) *h=sv.hits+slot;
+            if(!h->life)continue;
+#ifdef STD_ORBIT
+            if(slot>=2&&(sv.petals&(1u<<slot))){
+                sv.petals&=~(1u<<slot);
+                std_gu_emit(a,13,h->p,u16(a,HEADING)+(slot==2?4096:-4096),0);
+            }
+#endif
+            std_show(a,h->id,h->p,yaw,0,h->angle,h->scale*(.4f+.12f*h->life));
+            h->life--;
         }
     }
     /* Weapon sound timing follows the native action even if the large
@@ -475,14 +563,19 @@ static void std_tick(void *a){
         rise_extra_play(a,RISE_SE_COUNTER_GLOW,1668345424u);
     }
 #endif
-    if(sv.pre_spend)sv.pre_spend--;
+    /* Let native Spirit I start on press. Hold only its debit cue until
+       an overlapping X can no longer convert the opening into a thrust. */
+    unsigned checking=act==16&&world.keys.opening&&
+        ((world.keys.waiting&ML_R)||world.keys.ready==(ML_R|ML_X));
+    if(sv.pre_spend&&!checking)sv.pre_spend--;
     if(spent&&!active&&act!=17){
         sv.pre_spend=3;sv.spend_action=act;
     }
     sv.gauge=gauge;
 #ifdef STD_GU_LINE
-    /* A paid Spirit II may pass through a 17-frame native blend (action
-       254, slot 263, aliased to 0x508/0x50a) before action 85. */
+    /* A confirmed dividing link is itself a valid non-debiting branch:
+       the counter can skip Spirit II and an uppercut replaces its motion.
+       Carry only through this transition, never through neutral or a roll. */
     int divide=act==WORLD_DIVIDING_ACTION&&w_dividing_motion(motion);
     int link=act==254&&world_bound&&world.actor==(uptr)a&&world.epoch==area&&
         (world.source==W_DIVIDING_LINK_STILL||world.source==W_DIVIDING_LINK_STEP||
@@ -491,7 +584,7 @@ static void std_tick(void *a){
     else if(sv.serial!=motion||f+.1f<sv.last_frame){
         int paid_prev=sv.paid&&(sv.serial==0x56a||sv.serial==0x582||sv.serial==0x583||
             (sv.serial>=0x560&&sv.serial<=0x562)||sv.serial==0x599||sv.serial==0x59b||sv.serial==0x59d);
-        sv.divide_link=(link||divide)&&(paid_prev||sv.divide_link);
+        sv.divide_link=link||(divide&&(paid_prev||sv.divide_link));
     }else if(!link&&act!=WORLD_DIVIDING_ACTION&&act!=254)sv.divide_link=0;
 #endif
     if(sv.binding!=bind_generation||sv.serial!=motion||f+.1f<sv.last_frame){
@@ -504,6 +597,10 @@ static void std_tick(void *a){
         sv.aura_started=0;
 #ifdef STD_VEIL
         sv.round.locked=0;
+#ifdef STD_ORBIT
+        if(active&&world.move==W_THRUST)sv.helm.stroke=0;
+        if(active&&world.move==W_RISE)sv.wire_start=0;
+#endif
 #ifdef STD_AURA
         sv.aura.events=0;
         if(!sv.aura.hold)sv.aura.next=0;
@@ -513,15 +610,19 @@ static void std_tick(void *a){
         sv.sound_mask=0;
 #endif
 #endif
+        int release_web=active&&world.move==W_SILK&&world.source==W_SERENE_STRIKE&&
+                        sv.serial==0x536&&sv.wire_start&&sv.binding+1u==bind_generation;
         sv.paid=0;
         sv.trail=0;sv.count=0;sv.binding=bind_generation;sv.serial=motion;sv.tier=rank;
         if(active&&world.move==W_BIG)sv.iai_tier=rank;
         if(active&&world.move==W_SILK){
             if(world.source==W_KICK_LEAP||world.source==W_KICK_HIT)sv.silk_tier=rank;
             if(world.source==W_KICK_HELM_RISE&&world.rank>0&&world.rank<=3)sv.silk_tier=world.rank;
-            sv.heading=u16(a,HEADING);
+            if(!release_web){
+                sv.heading=u16(a,HEADING);
+                for(unsigned k=0;k<3;k++)sv.anchor[k]=real(a,0x40+4*k);
+            }
             sv.wire_start=sv.charged=sv.coil_size=sv.silk_logged=0;
-            for(unsigned k=0;k<3;k++)sv.anchor[k]=real(a,0x40+4*k);
         }
     }
 #ifdef STD_GU_LINE
@@ -536,7 +637,10 @@ static void std_tick(void *a){
         log_event("std_divide_paid",motion,act,sv.tier,gauge);
     }
 #endif
-    if(!active&&sv.pre_spend&&act==sv.spend_action&&f<=24&&
+    /* Moving and evade links bind paid Spirit I at F44/F48. Keep the
+       same-action debit requirement and never grant dry action 17. */
+    int late_first=act==16&&motion==0x568&&u16(a,STATE)==16&&f<62;
+    if(!active&&!checking&&sv.pre_spend&&act==sv.spend_action&&(f<=24||late_first)&&
        (motion==0x568||motion==0x56a||motion==0x56c||motion==0x582||motion==0x583||
         motion==0x57f||motion==0x529||motion==WORLD_RECKONING_MOTION||
         (act==WORLD_DIVIDING_ACTION&&w_dividing_motion(motion))||
@@ -555,7 +659,19 @@ static void std_tick(void *a){
 #if defined(STD_SHARED_SPIRIT) && (!defined(STD_VEIL) || defined(STD_AURA))
     if(!active)std_paid_sound(a,motion,act,f);
 #endif
-    if(visual_ready&&!active)std_spirit_body(a,motion,act,f);
+    if(visual_ready&&!active){
+#ifdef STD_ORBIT
+        unsigned started=sv.aura_started;
+#endif
+        std_spirit_body(a,motion,act,f);
+#ifdef STD_ORBIT
+        if(!started&&sv.aura_started&&cog){
+            float p[3];
+            for(unsigned j=0;j<3;j++)p[j]=cog[12+j]+(b?.22f*(b[12+j]-cog[12+j]):0);
+            std_gu_emit(a,motion==0x568?4:5,p,u16(a,HEADING),4);
+        }
+#endif
+    }
 #endif
     sv.last_frame=f;
     if(!visual_ready){sv.rank=rank;return;}
@@ -564,6 +680,9 @@ static void std_tick(void *a){
     if(sv.aiki&&cog){std_show(a,44,cog+12,yaw+sv.aiki*.27f,0,0,.62f+sv.aiki*.045f);sv.aiki--;}
     if(!active&&u16(a,STATE)==16)std_native(a,b,motion,u16(a,ACTION),f,tier);
     if((motion==0x57f||motion==0x529)&&u16(a,ACTION)==30&&f>=17&&f<52){
+#ifdef STD_ORBIT
+        if(cog&&sv.paid&&f>=22&&f<30)std_gu_emit(a,rank==3?8:7,cog+12,u16(a,HEADING),8);
+#endif
         std_blade(a,b,tier,1.08f,1,1,f);
         if(f>=39&&sv.paid&&sv.count>2){
             unsigned remaining=2+(unsigned)((52-f)*1.12f);
@@ -575,7 +694,11 @@ static void std_tick(void *a){
     if(!active&&(motion==0x57f||motion==0x529)&&act==30)std_roundslash(a,cog,f);
     std_swap_veil(a,cog,f,active);
 #endif
-    if(active)std_special(a,b,cog,f,tier,yaw);
+    if(active){
+        std_special(a,b,cog,f,tier,yaw);
+        if((world.move==W_BIG&&world.world_iai)||(world.move>=W_THRUST&&world.move<=W_LAND))
+            mix_strokes(a,b,cog,f);
+    }
 #ifdef STD_AURA
     aura_update(a,b,cog,f,active);
 #endif
@@ -589,7 +712,7 @@ static void std_tick(void *a){
         if((world_counter_seen||world.counter_success)&&f>=48&&f<68)
             std_blade(a,b,tier,.36f+(f-48)*.035f,1,0,f);
         if(f>=68&&f<83)std_blade(a,b,tier,f<78?1.23f:(83-f)*.24f,1,2,f);
-    }else if(world.move==W_BIG){
+    }else if(world.move==W_BIG&&!world.world_iai){
         if(f>=18&&f<27)std_blade(a,b,tier,1.15f,1,0,f);
         if(f>=40&&f<50&&(world.counter_success||world_counter_seen)){
             const float *chest=world_bone(a,3);
@@ -614,6 +737,12 @@ static void std_tick(void *a){
         if(stage&&age>=0&&age<19){
             if(age<1)log_event("std_arc",stage,level,motion,(unsigned)(f*100));
 
+#ifdef STD_ORBIT
+            if(stage==3&&age<5&&cog){
+                float p[]={cog[12],cog[13]+26,cog[14]};
+                std_gu_emit(a,10,p,u16(a,HEADING),32);
+            }
+#endif
             sv.tier=stage;
             float k=(.68f+.32f*stage)*(age<11?1:(19-age)*.125f);
             std_blade(a,b,stage,k,1,2+stage,f);

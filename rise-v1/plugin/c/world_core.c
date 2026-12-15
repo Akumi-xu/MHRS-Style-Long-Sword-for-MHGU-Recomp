@@ -19,30 +19,7 @@ int w_root_heading(unsigned source,float frame)
     return 0;
 }
 
-/* World11edc90: raw keys enter their chord wait before command permissions
- * are tested.1230f64 uses player7810+468 (0.10 s); X/A use global+110
- * (0.07 s), read from the running reference. A buffered tap keeps its timer
- * after release. Waiting is never restarted by a native action request. */
-void w_keys_tick(WKeys *k,const MLObservation *o)
-{
-    if(k->actor!=o->actor||k->epoch!=o->epoch)
-        *k=(WKeys){.actor=o->actor,.epoch=o->epoch,.held=o->held};
-    if(k->sample==o->sample_sequence)return;
-    k->sample=o->sample_sequence;
-    float dt=o->simulation_delta/60.0f;
-    if(!(dt>0&&dt<.5f))dt=0;
-    for(unsigned i=0;i<3;++i){
-        unsigned bit=1u<<i;
-        if((o->held&bit)&&!(k->held&bit)&&!(k->waiting&bit)){
-            k->waiting|=bit;k->ready&=~bit;k->remaining[i]=i==2?.10f:.07f;
-        }
-        if(k->waiting&bit){
-            if(k->remaining[i]<=0){k->waiting&=~bit;k->ready|=bit;}
-            k->remaining[i]-=dt;
-        }
-    }
-    k->held=o->held;
-}
+#include "mix_input.inc"
 
 float w_float(unsigned source,unsigned channel,float frame)
 {
@@ -311,6 +288,7 @@ unsigned w_rotation(WState *s,const WObservation *o,unsigned *heading)
     if(!s->move||b->motion!=0x500+s->slot||s->turn_sample==b->sample_sequence)return 0;
     s->turn_sample=b->sample_sequence;
 #if ML_WORLD_STYLE_ENHANCED
+    if(s->move!=W_BIG&&(s->move<W_THRUST||s->move>W_LAND)){
     float frame=b->animation_frame;
     if(s->move==W_SILK&&s->source==W_KICK_HELM_RISE){
         /* MOT133 uses AngleSpeed SlowM while lining up the downstroke.
@@ -351,7 +329,8 @@ unsigned w_rotation(WState *s,const WObservation *o,unsigned *heading)
     if(t>=1){t=1;s->turn_duration=0;}
     *heading=(s->turn_origin+(int)((float)s->turn_delta*t*t*(3.f-2.f*t)))&65535u;
     return 1;
-#else
+    }
+#endif
     float dt=b->simulation_delta/60.0f;
     if(!(dt>0&&dt<.5f))return 0;
     unsigned minimum=0,maximum=0,clamp=0;float duration=0;
@@ -392,7 +371,6 @@ unsigned w_rotation(WState *s,const WObservation *o,unsigned *heading)
     *heading=(s->turn_origin+(int)((float)s->turn_delta*t*(2-t)))&65535u;
     s->heading=*heading;if(t>=1)s->turn_duration=0;
     return 1;
-#endif
 }
 WDecision w_leave(WState *s)
 {
@@ -400,28 +378,25 @@ WDecision w_leave(WState *s)
     if(s->move==W_GROUND&&s->ground_node==5&&s->hit_success&&!s->rank_paid){
         d.rank_delta=1;d.gauge_clear=1;
     }
-#if !ML_WORLD_STYLE_ENHANCED
     /* Native cIaigiriH::exit settles a missed counter even when interrupted
      * before its frame-37 trigger. A successful counter does not spend a tier. */
-    if(s->move==W_BIG&&!s->rank_paid&&!s->counter_success&&s->rank)d.rank_delta=-1;
-#endif
+    if(s->move==W_BIG&&!s->rank_paid){
+        if(s->world_iai){if(!s->counter_success&&s->rank)d.rank_delta=-1;}
+        /* A native interrupt can exit after the hit callback, before w_step. */
+        else if(s->iai_counter_hit&&s->rank<3)d.rank_delta=1;
+    }
     if(s->helm_cost_pending&&s->rank)d.rank_delta-=1;
     s->helm_cost_pending=0;
     s->iai_armed_partners=s->iai_blocked_solo=s->put_away_buffered=s->reckoning_buffered=0;
 #if ML_WORLD_STYLE_ENHANCED
-    s->iai_counter_hit=0;s->foresight_round_buffered=0;
+    s->world_iai=s->iai_counter_hit=0;s->foresight_round_buffered=0;
     s->sacred_follow_keys=s->swap_page=s->swap_follow=0;
 #endif
     s->move=s->bound=s->queued=0;s->source=s->slot=0;s->ground_node=s->main_source=0;return d;
 }
-#if ML_WORLD_STYLE_ENHANCED
-extern unsigned ml_iai_pose_heading(unsigned,unsigned);
-#endif
 static WDecision enter(WState *s,const WObservation *o,unsigned move,unsigned mask)
 {
 #if ML_WORLD_STYLE_ENHANCED
-    if(move>=W_THRUST&&move<=W_LAND)return (WDecision){0};
-    const unsigned iai_sheathe=s->move==W_BIG && move==W_SHEATHE;
     if(move==W_SHEATHE&&world_book_sacred(o->setting_changes,o->blue_scroll))move=W_SACRED;
     if(move==W_SACRED){
         s->sacred_frame=0;s->sacred_charge=0;s->sacred_release=0;s->sacred_step_queued=0;
@@ -433,6 +408,7 @@ static WDecision enter(WState *s,const WObservation *o,unsigned move,unsigned ma
     if(transfer)s->helm_cost_pending=0;
     unsigned previous=s->source;
     WDecision d=w_leave(s);d.kind=W_ENTER;d.move=move;
+    s->world_iai=move==W_BIG ? ((o->setting_changes>>26)&1) : 0;
     s->move=move;s->rank=o->rank;s->source=source_for(move,o->rank);
     s->slot=w_clip(s->source)->slot;s->bound=0;s->last_frame=0;
 #if ML_WORLD_STYLE_ENHANCED
@@ -449,15 +425,10 @@ static WDecision enter(WState *s,const WObservation *o,unsigned move,unsigned ma
     s->ground_node=s->main_source=0;s->entry_start=0;
     s->turn_seen=0;s->turn_sample=0;s->turn_duration=s->turn_fraction=0;
     s->heading=o->base.heading;
-#if ML_WORLD_STYLE_ENHANCED
-    /* MOT155 stores its turn on the skeleton until the exit frame. */
-    if(iai_sheathe)
-        s->heading=ml_iai_pose_heading(s->heading,(unsigned)o->base.animation_frame);
-#endif
     if(o->base.magnitude>=50&&move!=W_SMALL&&move!=W_BIG&&move!=W_THRUST&&
        move!=W_DOWN&&move!=W_RISE&&move!=W_LAND&&move!=W_AIR)
         s->heading=o->base.input_heading;
-    if(o->base.magnitude>=50 && (move==W_AIR || (ML_WORLD_STYLE_ENHANCED && (move==W_BIG || move==W_SMALL)))){
+    if(o->base.magnitude>=50 && (move==W_AIR || (ML_WORLD_STYLE_ENHANCED && move==W_SMALL))){
         /* Sunbreak atk_151/152/156 -> atk_155: StateInitOption type 4
          * samples the stick at entry and limits yaw to 60 degrees per side.
          * Small Iai shares this entry rule in the Rise port.
@@ -509,15 +480,6 @@ static WDecision combine(WDecision earned,WDecision next)
 #if ML_WORLD_INPUT_VM || ML_WORLD_STYLE_ENHANCED
 static WDecision world_recovery_roll(WState *s,const MLObservation *b)
 {
-#if ML_WORLD_STYLE_ENHANCED
-    MLObservation aimed;
-    if(s->move==W_BIG){
-        /* Compare the buffered stick against MOT155's facing at the cancel frame. */
-        aimed=*b;
-        aimed.heading=ml_iai_pose_heading(b->heading,(unsigned)b->animation_frame);
-        b=&aimed;
-    }
-#endif
     WDecision d=w_leave(s);d.kind=W_ROLL;
     if(ML_WORLD_STYLE_ENHANCED){
 #if ML_WORLD_STYLE_ENHANCED
@@ -703,7 +665,14 @@ WDecision w_step(WState *s,const WObservation *o)
         if(b->motion!=0x500+s->slot)return d; /* Never execute against outgoing clock. */
         s->bound=1;
 #if ML_WORLD_STYLE_ENHANCED
-        if(s->move==W_SILK)return combine(d,w_silk_step(s,o,new_sample,pressed));
+        if(s->move==W_SILK){
+            if(o->grounded&&mix_rx(&s->keys,pressed&~s->consumed)&&
+               (s->keys.ready|s->keys.waiting)==(ML_R|ML_X)&&
+               (s->source==W_DRAWN_RUN_SPIRIT||s->source==W_EVADE_SPIRIT||
+                s->source==W_DRAWN_RUN_ATTACK||s->source==W_EVADE_OVERHEAD))
+                return combine(d,enter(s,o,W_THRUST,ML_R|ML_X));
+            return combine(d,w_silk_step(s,o,new_sample,pressed));
+        }
         if(s->move==W_SCROLL_SWAP)return combine(d,w_swap_step(s,o,pressed));
         if(s->move==W_SACRED){
             if(o->scroll_target)return combine(d,w_swap_begin(s,o));
@@ -712,7 +681,7 @@ WDecision w_step(WState *s,const WObservation *o)
 #endif
         if(o->counter)s->counter_success=1;
 #if ML_WORLD_STYLE_ENHANCED
-        if(s->move==W_BIG&&s->iai_counter_hit&&!s->rank_paid){
+        if(!s->world_iai&&s->move==W_BIG&&s->iai_counter_hit&&!s->rank_paid){
             s->rank_paid=1;
             if(o->rank<3)d.rank_delta=1;
         }
@@ -726,11 +695,9 @@ WDecision w_step(WState *s,const WObservation *o)
             }
             if(s->move==W_FORESIGHT&&s->counter_success)d.gauge_fill=1;
         }
-#if !ML_WORLD_STYLE_ENHANCED
-        if(s->move==W_BIG&&frame>=37&&!s->rank_paid){
+        if(s->world_iai&&s->move==W_BIG&&frame>=37&&!s->rank_paid){
             s->rank_paid=1;if(!s->counter_success&&s->rank)d.rank_delta=-1;
         }
-#endif
         if(s->move==W_LAND&&s->helm_cost_pending&&new_sample&&
            b->simulation_delta>0&&b->simulation_delta<30){
             s->helm_cost_seconds-=b->simulation_delta/60.0f;

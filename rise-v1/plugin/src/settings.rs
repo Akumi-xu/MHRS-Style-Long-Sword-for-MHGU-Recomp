@@ -9,19 +9,19 @@ use native_settings::{Setting, BOOL, CAPTION, COUNT, DESCRIBE, READ, WRITE};
 
 const FILE: &str = "gu_world_style_settings.ini";
 // Order is shared with the native equipment-box page.
-const KEYS: [&str; 15] = [
+const KEYS: [&str; 18] = [
     "red_dividing_slash", "blue_dividing_slash",
     "red_double_draw", "blue_double_draw",
     "red_sacred_sheathe", "blue_sacred_sheathe",
     "red_silk_x", "blue_silk_x", "red_silk_a", "blue_silk_a",
     "sacred_quick_sheathe_level", "special_quick_sheathe_level",
-    "split_dash_weapon", "sacred_evade_extender", "wirebug_whisperer",
+    "split_dash_weapon", "sacred_evade_extender", "wirebug_whisperer", "world_iai", "impact_shake", "body_light",
 ];
 const SACRED_LEVEL: usize = 10;
 const SHEATHE_DEFAULT: u32 = (3 << 17) | (3 << 19);
 const LEGACY_MASK: u32 = SHEATHE_DEFAULT | (1 << 0) | (1 << 1) | (1 << 4) | (1 << 8) | (1 << 11) | (1 << 14);
-const DEFAULT: u32 = SHEATHE_DEFAULT | (1 << 0) | (1 << 2) | (1 << 4) | (1 << 8) | (2 << 9) | (1 << 11) | (1 << 14);
-const SHIFTS: [u32; KEYS.len()] = [1, 2, 3, 4, 7, 8, 9, 11, 13, 14, 17, 19, 21, 22, 24];
+const DEFAULT: u32 = (2 << 27) | (2 << 29) | SHEATHE_DEFAULT | (1 << 0) | (1 << 2) | (1 << 4) | (1 << 8) | (2 << 9) | (1 << 11) | (1 << 14);
+const SHIFTS: [u32; KEYS.len()] = [1, 2, 3, 4, 7, 8, 9, 11, 13, 14, 17, 19, 21, 22, 24, 26, 27, 29];
 fn value_mask(index: usize) -> u32 {
     if ITEMS[index].max > 1 { 3 } else { 1 }
 }
@@ -49,6 +49,9 @@ static ITEMS: [Setting; KEYS.len()] = [
     Setting::new(c"分开冲刺与气刃键", c"关闭为原生模式。开启为分离模式，R 收刀及冲刺，ZR 执行气刃动作。", 0, 1, 1, BOOL),
     Setting::new(c"神威蓄力回避距离", c"只影响神威居合蓄力期间的四向垫步。", 0, 3, 1, 0),
     Setting::new(c"翔虫使", c"Lv2 加快受身冷却，Lv3 另加快地面恢复。当前翔虫均为常驻。", 0, 3, 1, 0),
+    Setting::new(c"大居合机制", c"关闭为崛起。开启后反击增伤保刃，失败降一刃。", 0, 1, 1, BOOL),
+    Setting::new(c"命中震屏", c"关闭、弱、标准、强。只调整太刀招式和命中的震屏。", 0, 3, 1, 0),
+    Setting::new(c"身体特效亮度", c"低、适中、标准、强。调整气焰、聚气和身体弧光。", 0, 3, 1, 0),
 ];
 static ITEMS_EN: [Setting; KEYS.len()] = [
     Setting::new(c"Red Scroll - Spirit Reckoning Combo", c"", 0, 1, 1, BOOL),
@@ -66,6 +69,9 @@ static ITEMS_EN: [Setting; KEYS.len()] = [
     Setting::new(c"Separate Dash and Spirit", c"Off uses native controls. On assigns dash and sheathe to R and Spirit attacks to ZR.", 0, 1, 1, BOOL),
     Setting::new(c"Sacred Sheathe Evade", c"Sets step distance while charging Sacred Sheathe.", 0, 3, 1, 0),
     Setting::new(c"Wirebug Whisperer", c"Lv2 speeds up Wirefall recovery. Lv3 also speeds up ground recovery. Wirebugs are permanent.", 0, 3, 1, 0),
+    Setting::new(c"Iai Spirit Slash", c"Off: Rise. On: stronger World counters, lose one level on failure.", 0, 1, 1, BOOL),
+    Setting::new(c"Impact Shake", c"Off, Light, Normal, Strong. Long Sword actions and hits.", 0, 3, 1, 0),
+    Setting::new(c"Body FX Brightness", c"Low, Medium, Normal, Strong. Aura and charge effects.", 0, 3, 1, 0),
 ];
 
 unsafe extern "C" { fn ml_ls_use_english() -> u32; }

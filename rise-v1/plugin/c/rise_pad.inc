@@ -91,6 +91,36 @@ static const RisePadMotion rise_pad_motion[]={
     [86]={23,14},[87]={23,14},
     [88]={23,14},[89]={23,14}
 };
+/* Native requests follow the equipped hunter. The motion clock, not
+ * collision count, owns exertions. Hit reactions interrupt ordinary effort. */
+static void rise_hunter_voice(void *a,unsigned id)
+{
+    void *bank=(void *)(uptr)word(a,0x1290);
+    void *manager=(void *)(uptr)word((void *)main_base,0x1896f5c);
+    if(!manager||!bank||word(bank,0)!=main_base+0x1794210||(byte(bank,0x50)&0x51)!=1)return;
+    ((void (*)(void *,unsigned,void *,unsigned,void *,void *,int))(main_base+0x4eea18))
+        (manager,byte(a,0x111a)?13:12,bank,id,a,a,-1);
+    log_event("rise_hunter_voice",(uptr)a,id,u16(a,MOTION),(unsigned)real(a,FRAME));
+}
+
+static void rise_swing_voice(void *a,unsigned slot)
+{
+    switch(slot){
+    case 55: case 214:
+        rise_hunter_voice(a,20);break;
+    /* Avoid a second call on takeoff, landing, recovery or a linked cut. */
+    case 17: case 20: case 23: case 24: case 25: case 27: case 56: case 58:
+    case 230: case 248: case 249: case 250: case 251:
+        break;
+    case 41: case 46: case 57: case 100: case 209: case 215:
+        rise_hunter_voice(a,2);break;
+    case 47: case 48: case 49: case 50: case 86: case 87: case 88: case 89:
+    case 94: case 96: case 208:
+        rise_hunter_voice(a,3);break;
+    default:rise_hunter_voice(a,1);break;
+    }
+}
+
 static void rise_pad_motion_tick(void *actor)
 {
     static struct {void *owner;unsigned area,slot,bind,played;} track;
@@ -107,5 +137,6 @@ static void rise_pad_motion_tick(void *actor)
     RisePadMotion key=rise_pad_motion[slot];
     if(!key.type||!(real(actor,FRAME)>=key.frame))return;
     track.played=1;
+    rise_swing_voice(actor,slot);
     rise_pad_play(actor,key.type,key.type==14?PAD_SWING:PAD_FRAME);
 }

@@ -1,7 +1,7 @@
 #include "moveset.h"
 #include "world_style_save.h"
 #include "world_style_menu.h"
-/* Keep the weapon banks. Omit the common travel and extra hunter voice cues. */
+/* Keep legacy travel banks off. Native voice keys use the equipped hunter. */
 enum { RISE_LS_COMMON_AUDIO = 0 };
 #if ML_WORLD_COMBAT
 #include "world_core.h"
@@ -1725,7 +1725,7 @@ static MLObservation observe(void *a,unsigned direction)
 #if ML_WORLD_COMBAT
 #if ML_WORLD_STYLE_ENHANCED
 static unsigned rise_step_kind(void *actor);
-static unsigned rise_evade_step_slot(void *actor);
+static const struct LsEvadeStep *rise_evade_step(void *actor,unsigned *direction);
 static unsigned rise_moving_sheathe_bound(void *actor);
 static unsigned rise_ledge_air(void *actor);
 static unsigned rise_ledge_landing(void *actor);
@@ -2645,7 +2645,7 @@ static u32 update(void *a,u32 b,u32 c,u32 d,NativeCall original)
         if(controller.actor==(u32)(uptr)a)ml_reset(&controller);
 #if ML_WORLD_COMBAT
 #if ML_WORLD_STYLE_ENHANCED
-        ml_ls_common_stop(a);travel_fx_clear(a);if(sv.actor==a){sv.actor=0;__atomic_store_n(&std_mix_owner,0,__ATOMIC_RELAXED);}
+        ml_ls_common_stop(a);if(travel_fx.a==a)travel_fx_clear(a);if(sv.actor==a){sv.actor=0;__atomic_store_n(&std_mix_owner,0,__ATOMIC_RELAXED);}
         if(world_iai_put_away.actor==a)world_iai_put_away.actor=0;
 #endif
         if(world.actor==(u32)(uptr)a){

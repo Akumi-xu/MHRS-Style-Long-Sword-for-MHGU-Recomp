@@ -1,6 +1,7 @@
 /* Included in the guarded native adapter. Private actions never enter GU's
  * stock weapon switch. Native hurt/scene requests retain their destination. */
 static WState world;
+static unsigned rise_helm_shouted;
 #if ML_WORLD_STYLE_ENHANCED
 #include "world_wire.inc"
 #include "rise_pad.inc"
@@ -259,9 +260,25 @@ static unsigned world_counter_seen;
 #include "world_physics.inc"
 typedef float (__attribute__((pcs("aapcs-vfp"))) *AttackScale)(void *);
 static AttackScale world_original_attack_scale;
+static float rise_helm_physical_rate(void *collider);
+static unsigned world_owns_weapon_hit(void *attack);
+enum { MIX_THRUST_COL=65 };
+static const float mix_sunbreak_colour[]={1.f,1.04f,1.08f,1.12f};
+static const float mix_iceborne_colour[]={1.f,1.05f,1.10f,1.20f};
+static float mix_helm_entry_rate;
 static float __attribute__((pcs("aapcs-vfp"))) world_attack_scale(void *collider)
 {
     float scale=world_original_attack_scale(collider);
+    if(mix_helm_entry_rate && world_owns_weapon_hit(collider)){
+        scale*=mix_helm_entry_rate;
+        log_event("helm_entry",world_hit,u16(collider,0x38),word(&mix_helm_entry_rate,0),word(&scale,0));
+        return scale;
+    }
+    float helm_rate=rise_helm_physical_rate(collider);
+    if(helm_rate!=1.f){
+        scale*=helm_rate;
+        log_event("helm_scale",u16(collider,0x34),u16(collider,0x38),word(&helm_rate,0),word(&scale,0));
+    }
     if(world.move==W_FORESIGHT&&world_attack_owned&&world.foresight_gauge&&
        (world.counter_success||world_counter_seen)&&
        (uptr)collider==(uptr)world_attack_actor+0x3020&&u16(collider,0x34)==world_attack_id)
@@ -316,12 +333,26 @@ static u32 world_flinch_resist(void *a)
     /* GU 2ee508 asks this predicate only for its native light reactions.
      * Retain its subsequent KO, status and heavy-reaction decisions. */
     if(world_super_depth && a==(void *)(uptr)world.actor)return 1;
+    /* GU refreshes its timed attack resistance on the rising slash.
+     * Ignore that timer only for the thrust -> link -> uppercut route.
+     * Let the native predicate evaluate buffs and all other resistance. */
+    if(a==(void *)(uptr)world.actor&&world.epoch==byte(a,AREA)&&
+       u16(a,STATE)==16&&local_guild(a)&&real(a,0x2830)>0&&
+       ((world.move==W_SILK&&world.source==W_TEMPERED_THRUST_UPPER)||
+        (!world.move&&u16(a,ACTION)==25&&u16(a,MOTION)==0x56b&&
+         world_thrust_route.actor==a&&world_thrust_route.area==byte(a,AREA)&&
+         world_thrust_route.bind==bind_generation&&world_thrust_route.source==W_TEMPERED_THRUST_UPPER))){
+        unsigned saved=word(a,0x2830);
+        put(a,0x2830,0);
+        u32 result=world_original_flinch_resist(a);
+        put(a,0x2830,saved);
+        return result;
+    }
     return world_original_flinch_resist(a);
 }
 #if ML_WORLD_PRESENTATION
-static void world_audio_epv(void *,unsigned,const float *);
-static void world_audio_blade(void *,const float *);
-static void world_audio_tail(void *,float,const float *);
+static void mix_sound(void *,unsigned,const float *);
+static void mix_helm_contact(void *,const float *,unsigned,unsigned);
 #if ML_WORLD_STYLE_ENHANCED
 typedef struct {float frame;unsigned short first,count;u32 event;} RiseSoundCue;
 #include "rise_ground_audio.h"
@@ -361,7 +392,7 @@ static u32 world_damage(void *a)
        u16(a,ACTION)==w_action(world.move)&&u16(a,MOTION)==0x500+world.slot){
         float f=real(a,FRAME);
 #if ML_WORLD_STYLE_ENHANCED
-        /* Use the same Sunbreak window for body contacts and damage packets.
+        /* Use the same window for body contacts and damage packets.
          * World motion flags also cover parts of sheathing and recovery. */
         if(rise_longsword_parry(a)){
             world_counter_accept(a,type);
@@ -424,6 +455,13 @@ static u32 world_damage(void *a)
 #endif
     }
 #if ML_WORLD_STYLE_ENHANCED
+    /* Only native ground thrusts resist light reactions. The rising slash
+     * uses motion 0x56b, even when entered from the same loop. */
+    if(eligible&&!world.move&&u16(a,STATE)==16){
+        unsigned action=u16(a,ACTION),motion=u16(a,MOTION);
+        if((action==4&&motion==0x569)||(action==22&&(motion==0x569||motion==0x570)))
+            super=1;
+    }
     if(eligible&&world_helm_airborne(a)){
         /* Use the native damage packet, but keep the airborne attack on hit. */
         impact_armor=super=1;
@@ -442,7 +480,12 @@ static u32 world_damage(void *a)
     world_rise_damage_rate=rise_rate;
     world_impact_armor_depth+=impact_armor;
 #endif
+    unsigned hp_before=u16(a,HP);
     u32 result=world_original_damage(a);
+    if(packet&&u16(a,HP)<hp_before&&(int16_t)u16(a,HP)>0){
+        unsigned action=u16(a,ACTION);
+        rise_hunter_voice(a,(u16(a,STATE)==64&&action>=20)||hp_before-u16(a,HP)>=20?6:5);
+    }
 #if ML_WORLD_STYLE_ENHANCED
     world_impact_armor_depth-=impact_armor;
     world_rise_damage_rate=previous_rise_rate;
@@ -452,11 +495,22 @@ static u32 world_damage(void *a)
         log_event("world_stun",(u32)(uptr)a,incoming_stun|(impact_armor<<16)|(super<<17),stun_before,word(a,0x2898));
     return result;
 }
+/* The contact latch belongs to the open attack ID. A native interrupt
+ * can close it before the next poll, so settle a confirmed hit in dispatch. */
+static void mix_thrust_gain(void *a)
+{
+    if(world_contact_seen||world.move!=W_THRUST||world_hit!=MIX_THRUST_COL||
+       !a||(uptr)a!=world.actor||byte(a,AREA)!=world.epoch||(short)u16(a,HP)<=0)return;
+    world_contact_seen=1;
+    unsigned before=word(a,0x2780);
+    if(before<100)world_original_gauge_gain(a,10,~0u,0);
+    log_event("mix_thrust_gain",world_attack_id,before,word(a,0x2780),world.rank);
+}
 static void world_close_hit(void *a)
 {
     if(world_attack_owned&&world_attack_actor==(u32)(uptr)a&&u16(a,0x3054)==world_attack_id)
         *(unsigned char *)((uptr)a+0x3025)=0;
-    world_attack_owned=0;world_hit=-1;world_contact_seen=0;
+    world_attack_owned=0;world_hit=-1;world_contact_seen=0;mix_helm_entry_rate=0;
 }
 static unsigned world_contact(void *a)
 {
@@ -473,7 +527,6 @@ static unsigned world_contact(void *a)
 }
 #if ML_WORLD_PRESENTATION
 #if !ML_WORLD_STYLE_ENHANCED
-static void world_helm_impact(void *,const float *);
 static void world_sfx_emit(void *,const float *,unsigned);
 #else
 static void rise_contact_audio(void *,const float *,unsigned,unsigned);
@@ -666,7 +719,7 @@ static float world_motion_speed(void *a,float frame,const WEvent *e)
     float speed=w_float(world.source,W_FLOAT_SPEED,frame);
     if(ML_WORLD_STYLE_ENHANCED&&world.move==W_THRUST)return speed*1.4f;
 #if ML_WORLD_STYLE_ENHANCED
-    if(world.move==W_BIG||world.move==W_SMALL||world.move==W_FORESIGHT)return 1.0f;
+    if(world.move==W_SMALL||world.move==W_FORESIGHT)return 1.0f;
     if(world.move==W_SHEATHE){
         /* The MOT151 A node applies generic Quick Sheathe until the F77 B
          * node starts. MOT156 is already authored at the Lv3 cadence. */
@@ -754,7 +807,20 @@ static void world_hit_tick(void *a,const WEvent *e)
     ((void (*)(void *,u32,u32,u32))(main_base+0x2b7240))(a,0,hit->hit,0);
     world_attack_id=u16(a,0x3054);world_attack_actor=(u32)(uptr)a;world_attack_owned=1;
     put(a,0x30a8,hit->shape);
+    /* Sunbreak RCOL 36 and Iceborne COL 65, before either route spends colour. */
+    if(e->hit==W_KICK_TOE || e->hit==MIX_THRUST_COL){
+        unsigned rank=word(a,0x3330);
+        if(rank>3)rank=0;
+        mix_helm_entry_rate=e->hit==W_KICK_TOE?mix_sunbreak_colour[rank]:mix_iceborne_colour[rank];
+        *(uint16_t *)((uptr)a+0x3058)=u16(a,0x30bc);
+    }
 #if ML_WORLD_STYLE_ENHANCED
+    /* Both the continuous F76 cut and the directed cut open this contact.
+     * Ground continuation and the seven delayed shells share one shout. */
+    if(e->hit==W_KICK_HELM_CONTACT&&!rise_helm_shouted){
+        rise_helm_shouted=1;
+        rise_hunter_voice(a,20);
+    }
     /* Sunbreak IgnoreKijinLv on 170/171/172. GU's attack initializer
      * scales the first MV field by the remaining Spirit colour at 4b7a2c.
      * The second field still holds the raw value from the same HDP row. */
@@ -846,13 +912,6 @@ static void world_dividing_hit_tick(void *a)
     }
     if(world_hit==W_DIVIDING_HIT&&u16(a,0x3054)!=world_attack_id)world_close_hit(a);
     world_hit_tick(a,&(WEvent){.hit=W_DIVIDING_HIT});
-}
-#endif
-#if ML_WORLD_STYLE_ENHANCED
-unsigned ml_iai_pose_heading(unsigned heading,unsigned frame)
-{
-    unsigned last=sizeof(rise_iai_yaw)/sizeof(*rise_iai_yaw)-1;
-    return (heading+rise_iai_yaw[frame<last?frame:last])&65535u;
 }
 #endif
 static void world_commit(void *a,WDecision d)
@@ -949,12 +1008,10 @@ static void world_commit(void *a,WDecision d)
     }
 #endif
 #if ML_WORLD_STYLE_ENHANCED
-    /* MOT155 ends facing backwards. Transfer its evaluated turn to GU once
-     * at a passive exit while the outgoing body still owns that rotation. */
     if(d.kind==W_IDLE&&u16(a,STATE)==16&&
        u16(a,ACTION)==w_action(W_BIG)&&rise_iai_spirit_motion(from)){
         unsigned frame=(unsigned)real(a,FRAME);
-        unsigned facing=ml_iai_pose_heading(u16(a,HEADING),frame);
+        unsigned facing=u16(a,HEADING);
         world_iai_idle_heading=facing;
         log_event("rise_iai_exit_facing",(u32)(uptr)a,from,frame,facing);
     }
@@ -971,23 +1028,6 @@ static void world_commit(void *a,WDecision d)
     const unsigned keep_silk_step=world_silk_step_owned&&d.kind==W_MOTION&&d.move==W_SILK;
     if(!keep_silk_step&&(d.kind!=W_ENTER||d.move<W_RISE||d.move>W_DOWN))world_physics_end(a);
     if(d.kind==W_ENTER){
-#if ML_WORLD_PRESENTATION && WORLD_AUDIO_GROUND
-        const float *point=(const float *)((uptr)a+0x40);
-        if((!ML_WORLD_STYLE_ENHANCED&&d.move==W_FORESIGHT&&world.foresight_gauge)||
-           (!ML_WORLD_STYLE_ENHANCED&&d.move==W_THRUST&&world.rank))
-            world_audio_epv(a,25505,point);
-        if(!ML_WORLD_STYLE_ENHANCED && d.move==W_BIG && world.rank)world_audio_epv(a,25605,point);
-        /* Enhanced plays this pair once at source170 F84, with the blade
-         * stroke. Entering the jump must not replay the same transient. */
-        if(!ML_WORLD_STYLE_ENHANCED&&d.move==W_RISE)world_audio_epv(a,25515,point);
-        if(d.move==W_LAND){
-            world_helm_landed=world_elapsed;
-            if(world_helm_count)world_audio_tail(a,1,world_helm_sound_point);
-        }
-#endif
-#if ML_WORLD_PRESENTATION
-        if(d.move==W_BIG)world_iai_contact=0;
-#endif
         if(d.move==W_RISE){
             world_helm_tier=world.rank;
             world_helm_count=world_helm_emitted=0;
@@ -1001,7 +1041,7 @@ static void world_commit(void *a,WDecision d)
             world_rise_dx=real(a,0x3040)-real(a,0x40);
             world_rise_dz=real(a,0x3048)-real(a,0x48);
         }
-        if(d.move==W_BIG){world_follow[7]=(WFollow){0};if(!ML_WORLD_STYLE_ENHANCED)world_camera_begin(a);}
+        if(d.move==W_BIG){world_follow[7]=(WFollow){0};world_camera_begin(a);}
     }
     unsigned keep_hit=0;
 #if ML_WORLD_STYLE_ENHANCED
@@ -1171,7 +1211,10 @@ static unsigned world_request(void *a,unsigned state,unsigned action,unsigned fl
     /* Native stick+B uses side rolls 13/14 before the combo VM runs. */
     unsigned roll=state==1&&(action==6||action==13||action==14);
 #if ML_WORLD_STYLE_ENHANCED
-    if(!world.move && (rise_step_kind(a)||rise_evade_step_slot(a)) &&
+    if(!world.move&&attack&&(byte(a,DRAWN)&1)&&!(word(a,AIR)&0x400)&&
+       (u16(a,STATE)==1||u16(a,STATE)==2)&&u16(a,ACTION)<=5&&world_ready(a)&&
+       held==(ML_R|ML_X))return 1;
+    if(!world.move && (rise_step_kind(a)||rise_evade_step(a,0)) &&
        (state==16 || roll || (state==1&&(action==2||action==3))))return 1;
     if(!world.move&&rise_ledge_air(a)&&state==16)return 1;
     if(!world.move&&rise_ledge_landing(a)&&
@@ -1476,7 +1519,7 @@ static unsigned world_bind_pending(void *a,unsigned magnitude)
         unsigned automatic=world_redirection_actor==a && world.source==W_SWAP_EVADE_BACK;
         if(sv.actor==a){sv.page=world.swap_page;sv.aiki=automatic?15:0;}
         world_redirection_actor=0;
-        if(world_scroll_apply(a,world.swap_page)&&RISE_LS_COMMON_AUDIO)world_scroll_finish_voice(a,0);
+        if(world_scroll_apply(a,world.swap_page))rise_hunter_voice(a,3);
         world.swap_page=0;
         if(w_swap_is_evade(world.source)){
             /* The four Sunbreak evade nodes enter weapon-on status even
@@ -1497,11 +1540,8 @@ static unsigned world_bind_pending(void *a,unsigned magnitude)
         world_evade_spend(a,WORLD_SACRED_STEP_STAMINA);
 #endif
 #if ML_WORLD_AUDIO_PROBE || ML_WORLD_PRESENTATION
+    if(world.move==W_SILK&&world.source==W_KICK_HELM_RISE)rise_helm_shouted=0;
     world_audio_begin(a);
-#endif
-#if ML_WORLD_PRESENTATION && WORLD_AUDIO_GROUND && ML_WORLD_STYLE_ENHANCED
-    if(world.move==W_THRUST&&world.rank)
-        world_audio_epv(a,25505,(const float *)((uptr)a+0x40));
 #endif
 #if ML_WORLD_STYLE_ENHANCED
     rise_sacred_dust_emitted=0;
@@ -1867,7 +1907,12 @@ static unsigned world_update(void *a,const MLObservation *b)
 #endif
     if(world_air_owner(a)||aerial_spirit)
         o.grounded=real(a,0x44)<=real(a,0x10f0)+1&&real(a,0x1014)<=0;
-    if(o.contact&&!world_contact_seen){world_contact_seen=1;
+    if(o.contact&&!world_contact_seen){
+        if(world_hit==MIX_THRUST_COL&&o.alive){
+            mix_thrust_gain(a);
+            o.base.gauge=word(a,0x2780);
+        }
+        world_contact_seen=1;
 #if ML_WORLD_HELM_TRACE
         if(world.move==W_THRUST){
             world_helm_trace_thrust.actor=(u32)(uptr)a;
@@ -2004,7 +2049,7 @@ static unsigned world_update(void *a,const MLObservation *b)
     if(w_rotation(&world,&o,&heading)){
         put(a,HEADING,heading);put(a,TARGET,heading);o.base.heading=heading;
     }
-    if(!ML_WORLD_STYLE_ENHANCED&&world.move==W_BIG&&world_bound&&u16(a,MOTION)==0x500+world.slot){
+    if(world.move==W_BIG&&world_bound&&u16(a,MOTION)==0x500+world.slot){
         /* World's animated root turns the actor, not just the skeleton's
          * extraction space. Keep the entry aim separate from that half turn.
          * Native GU pose and floor/collision evaluation remain authoritative. */
@@ -2094,7 +2139,7 @@ static unsigned world_update(void *a,const MLObservation *b)
          * blade on either result, then the successful contact pays the gauge. */
         if(world.move==W_BIG){
             std_iai_path(a,frame);
-            int hit=frame>=18 && frame<34 ? (world.counter_success||world_counter_seen ? 87 : 86) : -1;
+            int hit=e && e->hit>=0 ? (world.counter_success||world_counter_seen ? 87 : 86) : -1;
             world_hit_tick(a,&(WEvent){.hit=hit});
         }else if(world.move==W_SMALL || world.move==W_FORESIGHT){
             int hit=world.move==W_SMALL

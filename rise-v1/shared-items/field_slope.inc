@@ -343,7 +343,7 @@ static Word evaluate_field_root(Word actor, Word b, Word c, Word d)
             return original_field_root(actor, b, c, d);
         }
     }
-    /* The idle carrier suppresses the first two translations. Release only
+    /* The idle and stop carriers can suppress the first steps. Release only
        the bound start, with the same native root evaluator used for drawn movement. */
     float elapsed=FIELD(float,actor,FIELD_DRAW_FRAME)-field_gait.idle_first;
     if(elapsed>3.05f || (elapsed>=0.f && !(FIELD(Word,actor,0x4bc)&1u)))

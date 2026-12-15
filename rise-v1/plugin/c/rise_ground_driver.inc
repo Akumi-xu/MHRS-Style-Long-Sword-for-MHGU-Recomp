@@ -14,8 +14,56 @@ enum { RISE_SPIRIT_UPPER_NODE=202, RISE_JUMP_LAND=204, RISE_FOLLOWUP_THRUST_NODE
        RISE_LEDGE_NODE_FIRST, RISE_LEDGE_NODE_LAST=RISE_LEDGE_NODE_FIRST+4,
        RISE_DRAWN_STOP_NODE=RISE_LAND_MID_FAR+1 };
 typedef struct { unsigned char state,keys,dest,start,pre,end,gauge,success; } RiseCommand;
+enum { MIX_STAB=RISE_DRAWN_STOP_NODE+1, MIX_LAND, MIX_THRUST };
 static const RiseCommand rise_commands[]={
 #include "rise_ground_commands.inc"
+ {101,ML_R|ML_X,MIX_THRUST,76,22,0,0,0},
+ {102,ML_R|ML_X,MIX_THRUST,66,18,0,0,0},
+ {103,ML_R|ML_X,MIX_THRUST,76,16,0,0,0},
+ {104,ML_R|ML_X,MIX_THRUST,32,18,0,0,0},
+ {RISE_FOLLOWUP_THRUST_NODE,ML_R|ML_X,MIX_THRUST,32,18,0,0,0},
+ {RISE_DRAWN_RUN_NODE,ML_R|ML_X,MIX_THRUST,0,0,0,0,0},
+ {105,ML_R|ML_X,MIX_THRUST,40,20,0,0,0},
+ {106,ML_R|ML_X,MIX_THRUST,56,16,0,0,0},
+ {107,ML_R|ML_X,MIX_THRUST,48,16,0,0,0},
+ {108,ML_R|ML_X,MIX_THRUST,110,24,0,0,0},
+ {109,ML_R|ML_X,MIX_THRUST,50,8,0,0,0},
+ {110,ML_R|ML_X,MIX_THRUST,48,14,0,0,0},
+ {111,ML_R|ML_X,MIX_THRUST,40,16,0,0,0},
+ {112,ML_R|ML_X,MIX_THRUST,114,10,0,0,0},
+ {113,ML_R|ML_X,MIX_THRUST,72,16,0,0,0},
+ {114,ML_R|ML_X,MIX_THRUST,72,16,0,0,0},
+ {125,ML_R|ML_X,MIX_THRUST,60,8,0,0,0},
+ {147,ML_R|ML_X,MIX_THRUST,88,10,150,0,0},
+ {147,ML_R|ML_X,MIX_THRUST,38,20,52,0,0},
+ {201,ML_R|ML_X,MIX_THRUST,32,18,0,0,0},
+ {RISE_SPIRIT_UPPER_NODE,ML_R|ML_X,MIX_THRUST,40,20,0,0,0},
+ {203,ML_R|ML_X,MIX_THRUST,76,8,0,0,0},
+ {RISE_JUMP_LAND,ML_R|ML_X,MIX_THRUST,66,8,0,0,0},
+ {RISE_FRONT_EVADE_NODE,ML_R|ML_X,MIX_THRUST,32,10,0,0,0},
+ {RISE_LEFT_EVADE_NODE,ML_R|ML_X,MIX_THRUST,43,10,0,0,0},
+ {RISE_RIGHT_EVADE_NODE,ML_R|ML_X,MIX_THRUST,43,10,0,0,0},
+ {RISE_BACK_EVADE_NODE,ML_R|ML_X,MIX_THRUST,60,10,0,0,0},
+ {RISE_EVADE_WALK_FORWARD_NODE,ML_R|ML_X,MIX_THRUST,8,8,0,0,0},
+ {RISE_EVADE_WALK_BACK_NODE,ML_R|ML_X,MIX_THRUST,8,8,0,0,0},
+ {RISE_LAND_LOW,ML_R|ML_X,MIX_THRUST,12,10,0,0,0},
+ {RISE_LAND_MID,ML_R|ML_X,MIX_THRUST,16,10,0,0,0},
+ {RISE_LAND_RED,ML_R|ML_X,MIX_THRUST,14,10,0,0,0},
+ {RISE_LAND_RED_FAR,ML_R|ML_X,MIX_THRUST,14,10,0,0,0},
+ {RISE_SMALL_STEP_NODE,ML_R|ML_X,MIX_THRUST,26,18,0,0,0},
+ {RISE_MID_STEP_NODE,ML_R|ML_X,MIX_THRUST,50,18,0,0,0},
+ {RISE_HIGH_STEP_NODE,ML_R|ML_X,MIX_THRUST,50,18,0,0,0},
+#define MIX_LEDGE(kind,open,pre) {RISE_LEDGE_NODE_FIRST+kind-1,ML_R|ML_X,MIX_THRUST,open,pre,0,0,0},
+ RISE_LEDGE_WINDOWS(MIX_LEDGE)
+#undef MIX_LEDGE
+ {RISE_DRAWN_STOP_NODE,ML_R|ML_X,MIX_THRUST,0,0,0,0,0},
+ {154,ML_R|ML_X,MIX_THRUST,52,5,0,0,0},
+ {155,ML_R|ML_X,MIX_THRUST,70,30,0,0,0},
+ {MIX_STAB,ML_R|ML_B,RISE_SHEATHE,38,19,0,0,0},
+ {MIX_STAB,ML_B,RISE_ROLL,140,10,0,0,0},
+ {MIX_LAND,ML_R|ML_B,RISE_SHEATHE,15,10,0,0,0},
+ {MIX_LAND,ML_R|ML_A,RISE_FORESIGHT,15,15,0,0,0},
+ {MIX_LAND,ML_B,RISE_ROLL,91,11,0,0,0},
 };
 
 unsigned w_rise_ground_state(unsigned state,unsigned action,unsigned motion,unsigned previous)
@@ -123,6 +171,7 @@ static WDecision rise_follow(WState *s,const WObservation *o,const RiseCommand *
         }
     }
     switch(r->dest){
+    case MIX_THRUST:return enter(s,o,W_THRUST,r->keys);
     case RISE_FORESIGHT:case RISE_SHEATHE:{
         WDecision d=enter(s,o,r->dest==RISE_FORESIGHT?W_FORESIGHT:W_SHEATHE,r->keys);
         if(r->dest==RISE_SHEATHE&&turn)d.heading=s->heading=heading;
@@ -336,6 +385,7 @@ static unsigned rise_walk_input_pending(const WState *s,const MLObservation *b)
     return previous==RISE_DRAWN_RUN_NODE||previous==RISE_DRAWN_STOP_NODE;
 }
 
+#include "mix_ground.inc"
 static WDecision rise_ground_step(WState *s,const WObservation *o,unsigned state,unsigned pressed)
 {
     const MLObservation *b=&o->base;
@@ -358,34 +408,10 @@ static WDecision rise_ground_step(WState *s,const WObservation *o,unsigned state
             s->rise_chord_time=0;
         }
     }
-    w_rise_chord_tick(s,b);
-    unsigned fresh=pressed&~s->consumed;
-    if(fresh){
+    s->rise_chord_sample=b->sample_sequence;
+    unsigned keys=mix_ground_keys(s,state,pressed);
+    if(keys){
         const unsigned fade_action=w_rise_fade_action(b->heading,b->input_heading,b->magnitude);
-        unsigned keys=b->held;
-        unsigned pair=keys|s->rise_chord_first;
-        unsigned face_combo=0;
-        for(unsigned i=0;i<sizeof(rise_commands)/sizeof(*rise_commands);++i){
-            if(rise_commands[i].state==state&&rise_commands[i].keys==(ML_X|ML_A)){
-                face_combo=1;
-                break;
-            }
-        }
-        if(pair==(ML_R|ML_A)||pair==(ML_R|ML_B)||(face_combo&&pair==(ML_X|ML_A)))keys=pair;
-        s->rise_chord_first=0;
-        if(keys==ML_R||keys==ML_A||keys==ML_B||(face_combo&&keys==ML_X)){
-            for(unsigned i=0;i<sizeof(rise_commands)/sizeof(*rise_commands);++i){
-                const RiseCommand *r=rise_commands+i;
-                if(r->state==state&&(r->keys&keys)&&
-                   (r->keys==(ML_R|ML_A)||r->keys==(ML_R|ML_B)||(face_combo&&r->keys==(ML_X|ML_A)))&&
-                   (!r->success||s->counter_success)&&
-                   rise_follow_stage(frame+WORLD_CHORD_GRACE,rise_follow_start(r,fade_action),r->pre,r->end)){
-                    s->rise_chord_first=keys;
-                    s->rise_chord_time=WORLD_CHORD_GRACE;
-                    break;
-                }
-            }
-        }
         for(unsigned i=0;i<sizeof(rise_commands)/sizeof(*rise_commands);++i){
             const RiseCommand *r=rise_commands+i;
             if(r->state!=state||r->keys!=keys||b->gauge<r->gauge)continue;
@@ -408,12 +434,11 @@ static WDecision rise_ground_step(WState *s,const WObservation *o,unsigned state
             }
         }
     }
-    if(s->rise_chord_time<=0)s->rise_chord_first=0;
     if(s->rise_pending){
         const RiseCommand *r=rise_commands+s->rise_pending-1;
         unsigned stage=rise_follow_stage(frame,rise_follow_start(r,s->rise_fade_action),r->pre,r->end);
         if(stage==3 && (!climbing||o->grounded) &&
-           b->gauge>=r->gauge && r->keys!=s->rise_chord_first){
+           b->gauge>=r->gauge){
             s->rise_pending=0;
             return rise_follow(s,o,r);
         }
@@ -498,7 +523,36 @@ static WDecision world_command_step(WState *s,const WObservation *o,unsigned sou
                                     const WEvent *event,unsigned pressed)
 {
     const MLObservation *b=&o->base;
-    (void)source;(void)event;
+    const float frame=b->animation_frame;
+    unsigned fresh=pressed&~s->consumed;
+    if(s->move==W_THRUST&&s->hit_success&&o->rank)return enter(s,o,W_RISE,0);
+    if(s->move==W_RISE){
+        if(b->motion_finished||frame>=w_clip(source)->length-2)return enter(s,o,W_AIR,0);
+        return (WDecision){0};
+    }
+    if(s->move==W_AIR||s->move==W_DOWN){
+        if(o->grounded&&frame>0)return enter(s,o,W_LAND,0);
+        if(s->move==W_AIR){
+            unsigned stage=input_stage(event,WI_A);
+            if(stage&&(fresh&(ML_X|ML_A|ML_R)))s->queued=W_DOWN;
+            if(stage==3&&s->queued==W_DOWN)return enter(s,o,W_DOWN,ML_R|ML_X|ML_A);
+            if(frame>=60||b->motion_finished)return enter(s,o,W_DOWN,0);
+        }
+        return (WDecision){0};
+    }
+    if(!s->move&&o->grounded&&!o->drawn_step&&!o->drawn_ledge_land&&mix_rx(&s->keys,fresh)){
+        if((o->state==1||o->state==2)&&b->native_action<=5)
+            return enter(s,o,W_THRUST,ML_R|ML_X);
+        /* GU's stationary Spirit I starts at F8. Payment belongs to the
+         * actual starter only. No credit on a dry or cost-free opener. */
+        if(o->state==16&&s->keys.opening&&(s->keys.ready|s->keys.waiting)==(ML_R|ML_X)&&frame<18&&
+           ((b->native_action==0&&b->motion==0x565)||
+            ((b->native_action==16||b->native_action==17)&&b->motion==0x568))){
+            WDecision d=enter(s,o,W_THRUST,ML_R|ML_X);
+            if(b->native_action==16)d.gauge_delta=s->keys.debit;
+            return d;
+        }
+    }
     if(o->drawn_step&&!s->move)
         return rise_ground_step(s,o,RISE_SMALL_STEP_NODE+o->drawn_step-1,pressed);
     if(o->drawn_ledge_land&&!s->move)
@@ -515,6 +569,8 @@ static WDecision world_command_step(WState *s,const WObservation *o,unsigned sou
                 o->upper_followup?RISE_SPIRIT_UPPER_NODE:
                 w_rise_command_state(o);
             break;
+        case W_THRUST:state=MIX_STAB;break;
+        case W_LAND:state=MIX_LAND;break;
         case W_DRAW_DOUBLE:state=125;break;
         case W_FORESIGHT:state=147;break;
         case W_SMALL:state=154;break;
