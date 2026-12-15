@@ -37,7 +37,7 @@ fn main(){
     #[cfg(all(ml_world_presentation,not(ml_world_style_enhanced)))]
     info!("[ml-rebuild] World Style v1.2-Recomp");
     #[cfg(ml_world_style_enhanced)]
-    info!("[ml-rebuild] Rise LS V1.31.0 standard native-fx Recomp");
+    info!("[ml-rebuild] Rise LS V1.32.0 standard native-fx Recomp");
     #[cfg(all(ml_animation_preview,not(ml_attachment_preview)))]
     info!("[ml-rebuild] build=body-preview-1 scope=animation_probe combat_ready=0");
     #[cfg(ml_attachment_preview)]

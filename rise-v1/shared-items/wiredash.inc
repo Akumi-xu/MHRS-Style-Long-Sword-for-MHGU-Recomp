@@ -740,7 +740,7 @@ static void leave_wire_landing(Word actor, bool moving, bool sprint)
     const struct WireLandMotion *motion = &wire_land_motions[wiredash.landing];
     unsigned slot = current_blade_slot(actor);
     finish_wire_landing(actor);
-    if (!moving) {
+    if (!moving || wiredash.landing == WIRE_MIDDLE_RUN) {
         request_action(actor, 1, 0);
         return;
     }

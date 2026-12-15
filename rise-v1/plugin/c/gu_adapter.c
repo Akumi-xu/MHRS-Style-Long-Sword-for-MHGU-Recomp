@@ -321,6 +321,13 @@ static void world_scroll_replay_press(void *map,void *slot,unsigned face,unsigne
 
 static void world_scroll_accept_chord(void *a,unsigned from)
 {
+    if(from==SCROLL_FROM_IDLE){
+        unsigned raw=u16(a,MOTION);
+        log_event("rise_pre_swap_gait",(u16(a,STATE)<<16)|u16(a,ACTION),
+            (byte(a,0x2505)<<24)|(byte(a,5)<<16)|u16(a,0x1410),
+            (raw<<16)|(raw>=0x500?ml_ls_motion_source_slot((u32)(uptr)a,raw):0),
+            word(a,0x2798));
+    }
     world_scroll_request(a,2-world_scroll.blue,from);
     world_scroll.chord_owned=SCROLL_PAD_FACE;
     log_event("world_scroll_chord",(u32)(uptr)a,world_scroll.pending,from,
@@ -2663,6 +2670,29 @@ static u32 update(void *a,u32 b,u32 c,u32 d,NativeCall original)
     rise_keep_air_loop(a);
 #endif
     MLObservation o=observe(a,1);
+    /* Check before command dispatch, independently of the cached animation alias.
+       Only a released stick on a grounded, sheathed locomotion loop qualifies. */
+    static struct {unsigned actor,area,bind;float age;} neutral;
+    if(u16(a,STATE)!=2 || (o.native_action>2 && o.native_action!=9) ||
+       !pad_valid || u16(a,0x1410)>=50 || (byte(a,DRAWN)&1) || byte(a,0x2505) ||
+       (word(a,AIR)&0x400) || world.move || (int16_t)u16(a,HP)<=0 ||
+       world_scroll_menu_open() || forge_graphics_isMenuOpen()){
+        neutral.age=0;
+    }else{
+        if(neutral.actor!=o.actor || neutral.area!=o.epoch || neutral.bind!=o.bind_generation)
+            neutral=(typeof(neutral)){o.actor,o.epoch,o.bind_generation,0};
+        if(o.simulation_delta>0.f && o.simulation_delta<=6.f)neutral.age+=o.simulation_delta;
+        if(neutral.age>=30.f){
+            neutral.age=0;
+            unsigned source=ml_ls_motion_source_slot(o.actor,o.motion);
+            if(source==315 || source==364 || source==365 || source==366 || source==395){
+                log_event("rise_neutral_exit",o.native_action,source,o.phase,word(a,0x2798));
+                virtual_request(a,1,0,0);
+                --update_depth;
+                return 0;
+            }
+        }
+    }
     if(seen_actor!=(u32)(uptr)a){seen_actor=(u32)(uptr)a;
         seen_native=seen_motion=0xffffffffu;
         log_event("local_actor",o.actor,o.native_action,o.motion,o.epoch);}

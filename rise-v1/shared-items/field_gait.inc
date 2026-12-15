@@ -14,6 +14,7 @@ enum {
 static struct {
     Word actor, entering;
     unsigned source, alias, entry_action, entry_blend;
+    Word wire_idle;
     bool idle_start;
     float idle_first;
     const struct RootTurnTrack *turn;
@@ -157,6 +158,10 @@ static void enter_field_gait(Word actor, unsigned action, float first, unsigned 
 static void bind_field_gait(Word actor, Word *motion, Word *flags, float *blend, float *start, float *rate)
 {
     unsigned group = FIELD(uint16_t, actor, ACTION_GROUP), action = FIELD(uint16_t, actor, ACTION_NO);
+    /* Remember only the first idle clip between MOT315 and native locomotion. */
+    bool wire_stride=field_gait.wire_idle==actor && FIELD(float,actor,MAIN_FRAME)<=3.f;
+    field_gait.wire_idle = group==1 && action==0 && *motion==1 &&
+        current_blade_slot(actor)==315 ? actor : 0;
     if (field_gait.entering == actor && (group != 2 || action != field_gait.entry_action)) {
         field_gait.entering = 0;
         field_gait.carry_step_actor = 0;
@@ -262,7 +267,7 @@ static void bind_field_gait(Word actor, Word *motion, Word *flags, float *blend,
     if (field_gait.idle_start) {
         int angle = (int16_t)(input_heading(actor)-FIELD(uint16_t, actor, HEADING));
         if (action==FIELD_RUN_ACTION && source==FIELD_RUN_START &&
-            angle>-4096 && angle<4096) first=4.f;
+            angle>-4096 && angle<4096) first=wire_stride ? 22.f : 4.f;
         if (mix>6) mix=6;
     }
     field_gait.idle_first=first;
@@ -369,10 +374,30 @@ static Word update_ground_movement(Word actor, Word b, Word c, Word d)
     /* Let GU take commands first. Its stop carrier waits for the entire
        Rise clip before it checks movement again. Re-enter through the same
        native walk/run/dash actions as a sheathed start. */
+    bool resume = field_gait.wire_idle==actor && is_action(actor,2,FIELD_RUN_ACTION) &&
+        FIELD(uint8_t,actor,5)==0 && FIELD(uint16_t,actor,MAIN_MOTION)==1 &&
+        FIELD(float,actor,MAIN_FRAME)<=3.f;
     Word result = original_movement(actor, b, c, d);
     if (!field_gait_bound(actor)) return result;
-    if (is_action(actor,2,FIELD_STOP_ACTION) && field_stopping(field_gait.source) &&
-        !radial_owns_input(actor) && !art_modifier_held()) {
+    /* GU may have queued another action while the outgoing clip is still
+       visible. Never advance that clip or write its phase into the new action. */
+    unsigned phase=FIELD(uint8_t,actor,5);
+    if (!phase || (FIELD(uint8_t,actor,DRAWN)&1) || FIELD(uint8_t,actor,PHYSICS_MODE))
+        return result;
+    unsigned action=FIELD(uint16_t,actor,ACTION_NO);
+    if (resume && action==FIELD_RUN_ACTION && field_start_family(field_gait.source)<2) {
+        /* GU starts a fresh 20-frame hold even though the hunter was running.
+           End only that entry delay, after GU has initialized its command table. */
+        FIELD(float,actor,0x2798)=0.f;
+    }
+    if (action==FIELD_STOP_ACTION) {
+        /* The native stop waits for a non-looping clip to finish. A stale
+           running loop cannot signal completion. Rebuild the idle command table. */
+        if (!field_stopping(field_gait.source) || phase!=1) {
+            request_action(actor,1,0);
+            return result;
+        }
+        if (radial_owns_input(actor) || art_modifier_held()) return result;
         unsigned stick=FIELD(uint16_t,actor,STICK_MAGNITUDE);
         if (stick>=FIELD_STICK_MIN) {
             extern unsigned ml_ls_sheathe_run(Word actor);
@@ -380,6 +405,13 @@ static Word update_ground_movement(Word actor, Word b, Word c, Word d)
             request_action(actor,2,next);
             return result;
         }
+    } else if (field_run_loop_bound(actor) &&
+               FIELD(uint16_t,actor,STICK_MAGNITUDE)<FIELD_STICK_MIN &&
+               FIELD(float,actor,0x2798)<=0.f && FIELD(float,actor,0x24e4)<=0.f) {
+        /* The native start delay expired and GU left the loop active on
+           neutral. Use its normal stop instead of carrying stale root motion. */
+        request_action(actor,2,FIELD_STOP_ACTION);
+        return result;
     }
     select_field_dash_clip(actor);
     unsigned source = field_gait.source;
