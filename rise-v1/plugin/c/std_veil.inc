@@ -2,6 +2,9 @@
    then leave the two cuts behind as the hunter completes the turn. */
 #include "veil_keys.h"
 static void std_roundslash(void *a,const float *cog,float f){
+#ifdef STD_ORBIT
+    if(sv.edge.tag!=1||sv.edge.sent)return;
+#endif
     if(!sv.paid||!cog||f<24||f>=59)return;
     if(!sv.round.locked){
         for(unsigned j=0;j<3;j++)sv.round.center[j]=cog[12+j];
@@ -25,7 +28,7 @@ static void std_roundslash(void *a,const float *cog,float f){
             p[1]=sv.round.center[1]+(layer?164.f+34*sn-29*cs:42.f-30*sn+17*cs);
             p[2]=sv.round.center[2]+radius*cs;
         }
-        stock_body_emit(a,0x5900+208+4*layer+sv.tier,sv.round.center,0);
+        stock_body_emit(a,0x5900+208+4*layer+layer,sv.round.center,0);
     }
 }
 

@@ -64,6 +64,7 @@ static void world_silk_follow_capture(void *a,void *target)
     }
     if(!kind)return;
     void *data=(void *)(uptr)word(target,0x1428);
+    if(!data||!std_pose_ready(target))return;
     unsigned uid=byte(data,0x1b5);
     if(world_monster(uid)!=target||byte(target,AREA)!=byte(a,AREA))return;
     unsigned ix=0;
@@ -85,6 +86,7 @@ static void world_silk_follow_capture(void *a,void *target)
         *job=(WFollow){.live=1,.target=(uptr)target,.uid=uid,.area=byte(a,AREA),.tier=kind==W_KICK_HELM_SHELL?rank:1,.kind=kind,
               .emitted=segment,.parry_bind=parry_bind,.bone=bone,.remaining=delay[segment]/60.f,
               .age=world_elapsed,.rate=rate};
+        std_bind_target(job,target);
         for(unsigned k=0;k<3;++k)job->point[k]=real(a,0x3040+4*k)-m[12+k];
         ++segment;
     }

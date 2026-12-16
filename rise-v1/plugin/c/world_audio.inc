@@ -133,6 +133,22 @@ static void rise_weapon_branch_audio(void *a)
        u16(a,ACTION)!=w_action(world.move)||u16(a,MOTION)!=0x500+world.slot)return;
     float frame=real(a,FRAME);
     unsigned accepted=world.counter_success||world_counter_seen;
+#ifdef RISE_SE_IAI_ARC
+    if(world.move==W_BIG && !world.world_iai && accepted){
+        /* Source recordings place the swelling tone before the first arc,
+         * then a sustained slash and a shorter second layer over the arcs. */
+        static const struct {unsigned frame,request;u32 event;} arcs[]={
+            {44,RISE_SE_COUNTER_GLOW,1668345424u},
+            {53,RISE_SE_IAI_ARC,3775867098u},
+            {60,RISE_SE_IAI_ARC_TAIL,105063494u},
+        };
+        while(played<sizeof(arcs)/sizeof(*arcs)&&arcs[played].frame<=frame){
+            rise_extra_play(a,arcs[played].request,arcs[played].event);
+            ++played;
+        }
+        return;
+    }
+#endif
     if(played)return;
 #ifdef RISE_SE_IAI_ARC
     if(accepted&&world.move==W_SACRED&&world.source==W_SACRED_MANUAL&&frame>=world_sacred_glow_frame){
@@ -199,9 +215,9 @@ static void world_sacred_charge_audio(void *a,unsigned level)
 static void world_rise_audio_until(void *a,float frame)
 {
 #ifdef RISE_SE_TEMPERED_START
+    rise_weapon_branch_audio(a);
     if(world.actor==(uptr)a&&world_bound&&u16(a,MOTION)==0x500+world.slot&&
        (world.move==W_BIG||(world.move>=W_THRUST&&world.move<=W_LAND)))return;
-    rise_weapon_branch_audio(a);
 #endif
     if(!world_sacred_sound_request)
         world_sacred_sound_request=std_sound_request(STD_CHARGE,"sound/se/forge/rise_charge/snd_charge");

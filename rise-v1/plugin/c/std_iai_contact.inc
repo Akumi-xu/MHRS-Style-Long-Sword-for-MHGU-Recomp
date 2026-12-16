@@ -1,12 +1,39 @@
 /* Scoped to GU's live, transformed shapes for one monster query only.
  * Do not touch resource tables, counter acceptance, attack IDs or hit times. */
 static WFollow std_iai_anchor;
+/* A monster registry slot alone does not own its work or skeleton. GU's
+ * f_73aad8 indexes +498 before checking the table, then adds the bone
+ * offset to +494. Validate the current binding before either access. */
+static int std_pose_ready(void *target){
+    unsigned n=word(target,0x490);
+    return n&&n<=256&&word(target,0x494)&&word(target,0x498);
+}
+static void std_bind_target(WFollow *q,void *target){
+    q->work=word(target,0x1428);
+    q->pose=word(target,0x494);
+    q->mapping=word(target,0x498);
+}
+static void *std_follow_target(const WFollow *q){
+    void *target=world_monster(q->uid);
+    if(!target||(uptr)target!=q->target||byte(target,AREA)!=q->area||
+       !q->work||word(target,0x1428)!=q->work||!std_pose_ready(target)||
+       word(target,0x494)!=q->pose||word(target,0x498)!=q->mapping||
+       byte((void *)(uptr)q->work,0x1b5)!=q->uid)return 0;
+    return target;
+}
+static const float *std_target_bone(void *target,int id){
+    if(id==-1)return world_bone(target,id);
+    if((unsigned)id>=255)return 0;
+    unsigned ix=byte((void *)(uptr)word(target,0x498),id);
+    if(ix==255||ix>=word(target,0x490))return 0;
+    return world_bone(target,id);
+}
 static int mix_follow_point(void *actor,const WFollow *q,float p[3])
 {
     if(!q->live||q->area!=byte(actor,AREA)||world_elapsed-q->age>1.8f)return 0;
-    void *target=world_monster(q->uid);
-    if(!target||(uptr)target!=q->target||byte(target,AREA)!=q->area)return 0;
-    const float *m=q->local?world_bone(target,q->bone):world_raw_bone(target,(unsigned)q->bone);
+    void *target=std_follow_target(q);
+    if(!target)return 0;
+    const float *m=q->local?std_target_bone(target,q->bone):world_raw_bone(target,(unsigned)q->bone);
     if(!m)return 0;
     float length=0;
     for(unsigned k=0;k<3;++k){
@@ -76,13 +103,10 @@ static u32 std_iai_query(void *manager,void *attack,void *target,unsigned own){
 static void std_iai_center(void *actor,float *p){
     WFollow *q=&std_iai_anchor;
     if(!q->live||q->area!=byte(actor,AREA)||world_elapsed-q->age>1.2f)return;
-    void *target=world_monster(q->uid);
-    if(!target||(uptr)target!=q->target||byte(target,AREA)!=q->area)return;
-    const float *m=world_bone(target,q->bone);
-    if(!m)return;
-    float d[3],dist=0;
+    float point[3],d[3],dist=0;
+    if(!mix_follow_point(actor,q,point))return;
     for(unsigned k=0;k<3;k++){
-        d[k]=m[k]*q->point[0]+m[4+k]*q->point[1]+m[8+k]*q->point[2]+m[12+k]-p[k];
+        d[k]=point[k]-p[k];
         dist+=d[k]*d[k];
     }
     if(!(dist<1800.f*1800.f))return;

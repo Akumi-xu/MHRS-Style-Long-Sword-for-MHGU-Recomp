@@ -2,7 +2,7 @@
 >
 > My friend [CDD0321](https://github.com/CDD0321/MHGU-WORLD-STYLE-LONG-SWORD) has taken over development of the World-Style Long Sword.
 
-# 崛起风格太刀 / Rise-Style Long Sword v1.32.0-Recomp
+# 崛起风格太刀 / Rise-Style Long Sword v1.33.0-Recomp
 
 **安卓用户请注意**　除 [morerokk/MHGURecomp](https://github.com/morerokk/MHGURecomp) 外，其他安卓版本请下载**完整版**。两版功能相同，只装一份。
 
@@ -10,20 +10,22 @@
 
 | 下载 / Download | 如何选择 / Which to use |
 | --- | --- |
-| [完整版 / Full · 32 MiB](https://github.com/Akumi-xu/MHRS-Style-Long-Sword-for-MHGU-Recomp/releases/download/v1.32.0-Recomp/MHRS-Style-Long-Sword-v1.32.0-Recomp-Full.zip) | 已合并 23 个 ARC，不依赖运行时合并。 / Includes 23 pre-merged archives. No runtime merging required. |
-| [ARC 裁剪版 / ARC Trimmed · 11.3 MiB](https://github.com/Akumi-xu/MHRS-Style-Long-Sword-for-MHGU-Recomp/releases/download/v1.32.0-Recomp/MHRS-Style-Long-Sword-v1.32.0-Recomp-ARC-Trimmed.zip) | 适用于支持 ARC 差分合并的 Recomp。 / For Recomp builds that support ARC merging. |
+| [完整版 / Full](https://github.com/Akumi-xu/MHRS-Style-Long-Sword-for-MHGU-Recomp/releases/download/v1.33.0-Recomp/MHRS-Style-Long-Sword-v1.33.0-Recomp-Full.zip) | 已合并 23 个 ARC，不依赖运行时合并。 / Includes 23 pre-merged archives. No runtime merging required. |
+| [ARC 裁剪版 / ARC Trimmed](https://github.com/Akumi-xu/MHRS-Style-Long-Sword-for-MHGU-Recomp/releases/download/v1.33.0-Recomp/MHRS-Style-Long-Sword-v1.33.0-Recomp-ARC-Trimmed.zip) | 适用于支持 ARC 差分合并的 Recomp。 / For Recomp builds that support ARC merging. |
 
-[发布页 / Release](https://github.com/Akumi-xu/MHRS-Style-Long-Sword-for-MHGU-Recomp/releases/tag/v1.32.0-Recomp)
+[发布页 / Release](https://github.com/Akumi-xu/MHRS-Style-Long-Sword-for-MHGU-Recomp/releases/tag/v1.33.0-Recomp)
 
-### 1.32 更新
+### 1.33 更新
 
-- 翔虫落地后，猎人会按当前左摇杆方向继续移动。松开摇杆即可进入急停，消除重复起跑造成的延迟。
-- 针对快速变向后持续奔跑、按键无响应的问题，增加松杆后自动退出异常奔跑的保护。
+- 气刃连段、大回旋和无双斩采用 GU 原生满气刀光，统一为蓝青紫配色。一文字斩采用勇气刚气刃斩Ⅱ的刀光，分别适配原地和踏步派生。
+- 恢复崛起式大居合反击成功后的圆弧音效，修复拔刀二连斩后接气刃斩时音效和特效缺失的问题。
+- 针对怪物换区崩溃的反馈（#14），在延迟追击、镜头和居合追踪前检查目标是否仍在当前区域且有效。
 
-### What's new in 1.32
+### What's new in 1.33
 
-- After a Wiredash, movement follows the current stick direction. Releasing the stick now starts braking immediately without a second run startup delay.
-- Added a fallback to exit a stuck run after the stick returns to neutral if rapid direction changes leave other controls unresponsive.
+- Spirit combos, Spirit Roundslash and Spirit Reckoning use GU’s full-gauge trails in blue, cyan and violet. Dividing Slash uses Valor Spirit Slash II trails aligned to both standing and stepping attacks.
+- Restored the arc sound after a successful Rise-style Iai Spirit Slash counter and the missing sound and effects when chaining Drawn Double Slash into Spirit Blade.
+- Added safeguards for the area-change crash report (#14). Delayed hits, camera tracking and Iai tracking now check that the target is still valid and in the current area.
 
 ### 安装和设置 / Installation and settings
 
@@ -33,8 +35,8 @@ MHGU 1.4.0 · Recomp + Forge
 
 Close the game, back up your save and remove older versions and conflicting Long Sword movesets. On Windows extract `romfs` to `mods/MHGU_Rise_Longsword/`. On Android use Recomp's ZIP import. Equip a Long Sword and select Rise Style under Change Style/Hunter Arts at the Item Box. Press A for Switch Skills, X for shared settings and L/R to change pages. To uninstall, select a vanilla style, exit and remove the mod.
 
-此前在 Windows Recomp 0.22.2 单人任务中测试了落地急停、转向、奔跑、翻滚和拔刀。安卓端持续奔跑问题仍待实机确认。正式安装包和联机未另测。
+此前在 Windows Recomp 0.22.2 单人测试中，两项任务 Deadeye III 和 Silverwind IX 均观察到怪物正常换区。未复现原始崩溃，尚不能确认 #14 已解决。本次未另测正式安装包、安卓或联机。
 
-Previous single-player testing on Windows Recomp 0.22.2 covered braking, turning, running, rolling and drawing after landing. The stuck-run fix still needs confirmation on Android. The final packages and multiplayer were not separately tested.
+Earlier single-player tests on Windows Recomp 0.22.2 observed monsters changing areas in Deadeye III and Silverwind IX without a crash. The original crash could not be reproduced, so #14 remains unconfirmed. The final packages, Android and multiplayer were not separately tested.
 
 [源码与构建 / Source and build](rise-v1/BUILD.md) · [GameBanana](https://gamebanana.com/mods/753541) · [早期演示 / Earlier gameplay](https://www.bilibili.com/video/BV11zCBzGEN6/)

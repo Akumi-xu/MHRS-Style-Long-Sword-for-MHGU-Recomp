@@ -4,7 +4,7 @@
  */
 typedef struct {
     unsigned live,target,uid,area,tier,kind,emitted,parry_bind;
-    int bone;unsigned local;float point[3],remaining,age,rate;
+    int bone;unsigned local,work,pose,mapping;float point[3],remaining,age,rate;
 } WFollow;
 enum { WORLD_FOLLOW_CAPACITY=8+48*ML_WORLD_STYLE_ENHANCED };
 static WFollow world_follow[WORLD_FOLLOW_CAPACITY];
@@ -363,7 +363,9 @@ static void world_follow_capture(void *a)
     unsigned tier=helm?world_helm_tier:world.rank;
     if((helm&&!tier)||tier>3){HELM_CAPTURE_REJECT(2,tier);return;}
     void *target=(void *)(uptr)word(a,0x30d0);void *part=(void *)(uptr)word(a,0x30cc);
-    void *data=(void *)(uptr)word(target,0x1428);unsigned uid=byte(data,0x1b5);
+    void *data=(void *)(uptr)word(target,0x1428);
+    if(!data||!std_pose_ready(target))return;
+    unsigned uid=byte(data,0x1b5);
     if(world_monster(uid)!=target||byte(target,AREA)!=world.epoch){
         HELM_CAPTURE_REJECT(3,uid|(byte(target,AREA)<<8));
         return;
@@ -371,7 +373,7 @@ static void world_follow_capture(void *a)
     int bone=(int16_t)u16(part,0);if(bone==255)bone=-1;
     if(helm||world.counter_success||world_counter_seen){
         int other=(int16_t)u16(part,2);if(other==255)other=-1;
-        const float *m1=world_bone(target,bone),*m2=world_bone(target,other);
+        const float *m1=std_target_bone(target,bone),*m2=std_target_bone(target,other);
         if(m1&&m2){
             float d1=0,d2=0;
             for(unsigned k=0;k<3;++k){float p=real(a,0x3040+4*k),x=m1[12+k]-p,y=m2[12+k]-p;d1+=x*x;d2+=y*y;}
@@ -381,6 +383,7 @@ static void world_follow_capture(void *a)
     const float *hit=(const float *)((uptr)a+0x3040);
     WFollow record={.live=1,.target=(uptr)target,.uid=uid,.area=world.epoch,.tier=tier,
                     .age=world_elapsed,.bone=bone};
+    std_bind_target(&record,target);
     if(!helm&&world.world_iai){
         int nearest=world_nearest_bone(target,a);
         const float *raw=nearest<0?0:world_raw_bone(target,(unsigned)nearest);
@@ -391,7 +394,7 @@ static void world_follow_capture(void *a)
         }
     }
     if(!record.kind){
-        const float *m=world_bone(target,bone);
+        const float *m=std_target_bone(target,bone);
         if(!m||!world_inverse(m,hit,record.point)){HELM_CAPTURE_REJECT(5,(u32)bone);return;}
         record.kind=helm?1:RISE_IAI_SHELL;
         record.local=1;
@@ -595,9 +598,8 @@ static void world_follow_tick(void *a,float dt)
         /* Source2125860 retains a pending Iai shell only in action0x66.
          * An already emitted shell owns its lifetime independently. */
         if((job->kind==2||job->kind==3)&&(world.move!=W_BIG||u16(a,STATE)!=16||u16(a,ACTION)!=w_action(W_BIG))){job->live=0;continue;}
-        void *target=world_monster(job->uid);
-        if(job->area!=byte(a,AREA)||(u32)(uptr)target!=job->target||
-           byte(target,AREA)!=job->area||world_elapsed-job->age>3){job->live=0;continue;}
+        void *target=std_follow_target(job);
+        if(!target||job->area!=byte(a,AREA)||world_elapsed-job->age>3){job->live=0;continue;}
 #if ML_WORLD_STYLE_ENHANCED
         if(job->parry_bind){
             if(job->parry_bind!=bind_generation||world.move!=W_SACRED||world.source!=W_SACRED_MANUAL){
@@ -617,7 +619,7 @@ static void world_follow_tick(void *a,float dt)
         job->remaining-=dt;
         if(job->remaining<=0){
             unsigned rotate=job->local;
-            const float *m=rotate?world_bone(target,job->bone):world_raw_bone(target,(unsigned)job->bone);
+            const float *m=rotate?std_target_bone(target,job->bone):world_raw_bone(target,(unsigned)job->bone);
             if(!m){job->live=0;continue;}
             float point[3];for(unsigned k=0;k<3;++k)
                 point[k]=rotate?m[k]*job->point[0]+m[4+k]*job->point[1]+m[8+k]*job->point[2]+m[12+k]:m[12+k]+job->point[k];

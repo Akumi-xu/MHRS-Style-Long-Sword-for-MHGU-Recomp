@@ -33,8 +33,8 @@ static void std_native(void *a,const float *b,unsigned m,unsigned act,float f,un
         const StdWindow *r=std_windows+i;
         if(m!=r->motion||f<r->open||f>=r->close)continue;
 #ifdef STD_ORBIT
-        if(sv.paid&&b&&(r->tag==30||r->tag==32||r->tag==33)&&f<r->open+6)
-            std_gu_emit(a,r->tag==32?10:9,b+12,u16(a,HEADING),8);
+        if(sv.paid&&b&&r->tag==33&&f<r->open+6)
+            std_gu_emit(a,9,b+12,u16(a,HEADING),8);
 #endif
         if(r->tag==13)std_blade(a,b,tier,.5f,.94f,0,f);
         else std_blade(a,b,tier,r->tag>=30?1.27f:r->tag==21?.7f:1.f,1,r->tag,f);

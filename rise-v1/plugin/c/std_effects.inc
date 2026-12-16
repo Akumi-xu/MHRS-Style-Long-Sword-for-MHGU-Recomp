@@ -86,6 +86,7 @@ static struct {
     struct { unsigned locked,heading; float center[3],line[2][33][3]; } round;
 #ifdef STD_ORBIT
     struct { unsigned stroke,yaw; float born,air_start,tip[3],floor; } helm;
+    struct { unsigned tag,sent,next,uid[2]; uptr proof[2]; } edge;
 #endif
     struct { unsigned active,next; float start; } swap;
 #endif
@@ -142,6 +143,79 @@ static void std_gu_emit(void *a,unsigned id,const float *p,unsigned yaw,unsigned
     log_event("std_gu_layers",id,sv.serial,sv.tier,!!proof);
 }
 #endif
+#ifdef STD_ORBIT
+/* W07_000 PEL group 1. GU's timer gates the original request, not the
+   particle itself. Request only the arc, leaving the hunter's gauge alone. */
+static int std_full_edge(void *a,unsigned tag,float f){
+    unsigned uid,start;
+    switch(tag){
+        case 21:uid=3;start=46;break;
+        case 22:uid=5;start=32;break;
+        case 23:uid=7;start=14;break;
+        case 24:uid=8;start=35;break;
+        case 25:
+            if(sv.serial!=0x582)return 0;
+            uid=13;start=37;break;
+        case 30:uid=9;start=86;break;
+        case 1:uid=10;start=32;break;
+        case 31:uid=23;start=36;break;
+        case 32:uid=24;start=76;break;
+        /* Valor Spirit II / Dividing Slash, after the MOT315/316 lead-in. */
+        case 34:uid=22;start=26;break;
+        default:return 0;
+    }
+    if(sv.edge.tag==tag)return sv.edge.sent;
+    if(f<start)return 1;
+    sv.edge.tag=tag;
+    sv.edge.sent=0;
+    void *manager=iai_manager,*h=(void *)(uptr)word(a,0x3304);
+    if(!manager||!h||!word(manager,0x60))return 0;
+    unsigned index=((uptr)h-word(manager,0x64))/8;
+    if(index>=word(manager,0x5c))return 0;
+    void *pel=((void **)(uptr)word(manager,0x60))[index];
+    if(!std_slot_owned(manager,h,pel,index)||!world_resource_path((char *)pel+8,"effect/pel/pl/w07_000")||
+       uid>=word(pel,0x7c)||!word(pel,0x88))return 0;
+    void *row=((void **)(uptr)word(pel,0x88))[uid];
+    if(!row||u16(row,0x50)!=uid||!word(row,0x68)||word(a,0xfd4)!=(uptr)a)return 0;
+    /* Use the native parent interface. Overriding position/rotation here
+       would discard the individual PEL offsets, including the closing cut. */
+    unsigned char request[0x110] __attribute__((aligned(16)));
+    ((void (*)(void *))(main_base+0x40b10))(request);
+    put(request,8,2);
+    put(request,0x1c,2);
+    put(request,0xd0,(uptr)a+0xfd0);
+    uptr proof=((uptr (*)(void *,u32,u32,void *))(main_base+0x2ae620))(a,1,uid,request);
+    ((void (*)(void *))(main_base+0x40b50))(request);
+    log_event("std_full_edge",tag,uid,(unsigned)(f*100),!!proof);
+    if(!proof)return 0;
+    unsigned slot=sv.edge.next++&1;
+    sv.edge.proof[slot]=proof;
+    sv.edge.uid[slot]=uid;
+    sv.edge.sent=1;
+    return 1;
+}
+static int std_tint_edge(void *g,void *effect){
+    /* Compare against the live child's owner. Never dereference a saved
+       handle after its lifetime. Consecutive Spirit III arcs can overlap. */
+    uptr owner=word(effect,0x210);
+    if(!owner)return 0;
+    unsigned slot=owner==sv.edge.proof[0]?0:1;
+    void *proof=(void *)owner;
+    if(owner!=sv.edge.proof[slot]||word(proof,0)!=main_base+0x1731578||
+       word(proof,0x150)!=(uptr)effect||word(proof,0x1b4)!=sv.edge.uid[slot])return 0;
+    void *p=(void *)(uptr)word(g,0xb0);
+    /* Roundslash has two live models on one emitter. Follow the same list
+       as the type-5 renderer, preserving each sample's alpha and gain. */
+    for(;p;p=(void *)(uptr)word(p,4)){
+        unsigned age=word(p,0x14);
+        unsigned t=age>2?age-2:0;
+        if(t>10)t=10;
+        unsigned rgb=(11+10*t)|((151-13*t)<<8)|0xff0000;
+        for(unsigned off=0xf0;off<=0xf4;off+=4)put(p,off,(word(p,off)&0xff000000)|rgb);
+    }
+    return 1;
+}
+#endif
 static int std_strip(void *g,unsigned id);
 static int std_draw(unsigned i,void *g,void *effect,void *r){
     if(!iai_handle||!sv.actor||iai_manager!=*(void **)(main_base+0x18509e8))return 0;
@@ -163,6 +237,9 @@ static int std_draw(unsigned i,void *g,void *effect,void *r){
         /* The W07 proof instance owns its hunter at +0x30. No global PEL edits. */
         void *parent=(void *)(uptr)word(effect,0x30);
         if(!parent||(parent!=sv.actor && (uptr)parent!=word(sv.actor,0x23a0))||!local_guild(sv.actor))return 0;
+#ifdef STD_ORBIT
+        if(!i&&name[18]=='0'&&parent==sv.actor&&std_tint_edge(g,effect))return 0;
+#endif
         unsigned mask=1u<<(name[18]-'0');
         static unsigned suppressed;
         if(!(suppressed&mask)){
@@ -367,6 +444,9 @@ static void std_blade(void *a,const float *b,unsigned tier,float size,float reac
     if(!b)return;
     unsigned spirit=std_spirit_tag(tag);
     if(spirit&&!sv.paid)return;
+#ifdef STD_ORBIT
+    if(spirit&&std_full_edge(a,tag,f)){sv.detail.life=0;return;}
+#endif
 #ifdef STD_DETAIL
 #ifdef STD_SPIRIT_BODY
     if(spirit)sv.detail.life=0;
@@ -378,7 +458,8 @@ static void std_blade(void *a,const float *b,unsigned tier,float size,float reac
         sv.count=0;sv.trail=tag;
         if(tag)log_event("std_trail",tag,tier,(unsigned)(f*100),u16(a,MOTION));
     }
-    if(tag&&(!sv.count||sv.sample!=f)){
+    unsigned advanced=tag&&(!sv.count||sv.sample!=f);
+    if(advanced){
         std_sweep.count=0;
         unsigned depth=tag==1?17:spirit?9:tag>=3&&tag<=5?tag+4:tag>=10&&tag<20?3:tag>=30?7:5;
 #ifdef STD_GU_LINE
@@ -401,19 +482,23 @@ static void std_blade(void *a,const float *b,unsigned tier,float size,float reac
     if(size<=0)return;
     if(spirit){
 #ifdef STD_GU_LINE
-        /* Drop the oldest samples as the tip decelerates. Only one GU
-           stripe is drawn, including the tapered part after the cut. */
+        /* Keep GU's white tip and use one cool, translucent sweep at speed.
+           Rank stays on the weapon, charge and contact, not the whole arc. */
         if(sv.count>1){
-            const float *v=sv.tip[0],*p=sv.count==2?sv.tip[1]:sv.last_tip;
-            float speed=std_length(v[0]-p[0],v[1]-p[1],v[2]-p[2]);
-            for(unsigned k=0;k<3;k++)sv.last_tip[k]=v[k];
-            if(sv.count==2)sv.line_depth=sv.line_age=0;
-            if(speed>17){
-                sv.line_age=0;sv.line_depth=sv.count;
-            }else if(sv.line_depth)sv.line_age++;
-            if(sv.line_depth&&sv.line_age<(tag==1?13:8)){
-                unsigned phase=sv.line_age*3/(tag==1?13:8);
-                stock_body_emit(a,0x5900+(phase==0?54:phase==1?200:204)+tier,b+12,0);
+            unsigned life=tag==1?13:8;
+            if(advanced){
+                const float *v=sv.tip[0],*p=sv.count==2?sv.tip[1]:sv.last_tip;
+                float speed=std_length(v[0]-p[0],v[1]-p[1],v[2]-p[2]);
+                for(unsigned k=0;k<3;k++)sv.last_tip[k]=v[k];
+                if(sv.count==2)sv.line_depth=sv.line_age=0;
+                if(speed>17){
+                    sv.line_age=0;sv.line_depth=sv.count;
+                }else if(sv.line_depth&&sv.line_age<life)sv.line_age++;
+            }
+            if(sv.line_depth&&sv.line_age<life){
+                unsigned phase=sv.line_age*3/life;
+                if(!phase&&sv.count>=4)stock_body_emit(a,0x591c,b+12,0);
+                stock_body_emit(a,0x5900+(phase==0?54:phase==1?200:204),b+12,0);
             }
         }
 #else
@@ -422,7 +507,7 @@ static void std_blade(void *a,const float *b,unsigned tier,float size,float reac
         return;
     }
     if(sv.count>1&&tag>=10&&tag<20){
-        stock_body_emit(a,0x5918+tier,b+12,0);
+        stock_body_emit(a,0x5918+(tag<=16?0:tier),b+12,0);
     }else if(sv.count>1&&((tag>=3&&tag<=5)||tag>=30)){
         if(size>.33f)stock_body_emit(a,0x591c+tier,b+12,0);
         if(size>.5f)stock_body_emit(a,0x5920+tier,b+12,0);
@@ -598,6 +683,7 @@ static void std_tick(void *a){
 #ifdef STD_VEIL
         sv.round.locked=0;
 #ifdef STD_ORBIT
+        sv.edge.tag=sv.edge.sent=0;
         if(active&&world.move==W_THRUST)sv.helm.stroke=0;
         if(active&&world.move==W_RISE)sv.wire_start=0;
 #endif
@@ -637,10 +723,12 @@ static void std_tick(void *a){
         log_event("std_divide_paid",motion,act,sv.tier,gauge);
     }
 #endif
-    /* Moving and evade links bind paid Spirit I at F44/F48. Keep the
-       same-action debit requirement and never grant dry action 17. */
-    int late_first=act==16&&motion==0x568&&u16(a,STATE)==16&&f<62;
-    if(!active&&!checking&&sv.pre_spend&&act==sv.spend_action&&(f<=24||late_first)&&
+    /* The native clip can start inside the swing: Spirit I after movement
+       or evasion (F44/F48), Spirit II after Drawn Double Slash (F32).
+       Require the same action's debit even on these late entries. */
+    int late_spirit=u16(a,STATE)==16&&((act==16&&motion==0x568&&f<62)||
+                                      (act==23&&motion==0x56a&&f<48));
+    if(!active&&!checking&&sv.pre_spend&&act==sv.spend_action&&(f<=24||late_spirit)&&
        (motion==0x568||motion==0x56a||motion==0x56c||motion==0x582||motion==0x583||
         motion==0x57f||motion==0x529||motion==WORLD_RECKONING_MOTION||
         (act==WORLD_DIVIDING_ACTION&&w_dividing_motion(motion))||
@@ -678,11 +766,8 @@ static void std_tick(void *a){
     unsigned tier=sv.tier;
     std_field(a,active&&world.move==W_SILK&&world.source==W_HARVEST,cog);
     if(sv.aiki&&cog){std_show(a,44,cog+12,yaw+sv.aiki*.27f,0,0,.62f+sv.aiki*.045f);sv.aiki--;}
-    if(!active&&u16(a,STATE)==16)std_native(a,b,motion,u16(a,ACTION),f,tier);
+    if(!active&&u16(a,STATE)==16)std_native(a,b,motion,act,f,tier);
     if((motion==0x57f||motion==0x529)&&u16(a,ACTION)==30&&f>=17&&f<52){
-#ifdef STD_ORBIT
-        if(cog&&sv.paid&&f>=22&&f<30)std_gu_emit(a,rank==3?8:7,cog+12,u16(a,HEADING),8);
-#endif
         std_blade(a,b,tier,1.08f,1,1,f);
         if(f>=39&&sv.paid&&sv.count>2){
             unsigned remaining=2+(unsigned)((52-f)*1.12f);
