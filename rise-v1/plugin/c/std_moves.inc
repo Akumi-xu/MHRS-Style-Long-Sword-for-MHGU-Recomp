@@ -214,6 +214,9 @@ static void std_harvest_cast(void *a,float f,const float *left,float yaw){
         /* A thin winding starts at the wrist. Let it fold into the first
            outgoing ripple instead of dropping three full rings at once. */
         float gather=f>71?(86-f)/15.f:1.f;
+#ifdef STD_FORGE_MOON
+        if(f<38||f>=74)moon_spark(a,left,f<38?.26f:.42f,MOON_SPARK);
+#else
 #ifdef STD_ORBIT
         /* The core brightens as the windings contract, then dissolves
            into the expanding ripple as the wrist opens. */
@@ -222,6 +225,7 @@ static void std_harvest_cast(void *a,float f,const float *left,float yaw){
 #else
         std_show(a,74,left,yaw,0,.12f*f,.31f+.0035f*f);
 #endif
+#endif
         for(unsigned j=0;j<2;j++){
             float age=f-(16+18*j);
             if(age<=0)continue;
@@ -229,7 +233,11 @@ static void std_harvest_cast(void *a,float f,const float *left,float yaw){
             float radius=(.72f+.004f*age)*u*u*(3-2*u)*gather;
             if(radius<.04f)continue;
             float phase=age*(j?-.067f:.086f);
+#ifdef STD_FORGE_MOON
+            moon_wave(a,left,58*radius,yaw+phase,.44f+j*.30f,.91f,0);
+#else
             std_show(a,104+j,left,yaw+phase,.44f+j*.30f,phase*.44f,radius);
+#endif
         }
     }
     if(f>=82&&f<107){
@@ -246,9 +254,14 @@ static void std_harvest_cast(void *a,float f,const float *left,float yaw){
             float t=age/19,progress=t*(2-t);
             const float *origin=f<86?left:sv.moon.wrist;
             float p[]={origin[0],origin[1]-.52f*age,origin[2]};
+#ifdef STD_FORGE_MOON
+            moon_wave(a,p,92*(.07f+(3.48f-.19f*j)*progress),yaw+.091f*age+j*1.59f,
+                      .055f*(j-1.f),.81f*(1-t),0);
+#else
             unsigned base=age<7?107:age<13?176:180;
             std_show(a,base+j,p,yaw+.091f*age+j*1.59f,.055f*(j-1.f),0,
                      .07f+(3.48f-.19f*j)*progress);
+#endif
         }
     }
 }
@@ -282,13 +295,10 @@ static void std_helm_air(void *a,const float *b,const float *cog,unsigned src,fl
     for(unsigned k=0;k<3;k++)p[k]=b[12+k]+b[8+k]*152;
     std_show(a,160+tier,p,yaw+f*.05f,0,0,.91f+.091f*tier);
 }
-/* The old HUD ribbon had no scene depth. Use GU polylines for both
- * the closed contour and the travelling glints. Preflight four intervals
- * per update against the existing terrain. Never join over a gap. */
+/* Both renderers share terrain preflight. Never join over a gap. */
 static void std_rim_point(unsigned i,float elapsed,float *p){
     const HarvestSpoke *s=harvest_spokes+(i&127);
     float settle=elapsed<200?(200-elapsed)/60.f:0;
-    unsigned angle=i*512;
     p[0]=world_harvest.center[0]+2000*s->dx;
     float lift=0;
     if(sv.moon.scanned==128&&sv.moon.connected[(i-1)&127]&&sv.moon.connected[i&127]){
@@ -296,9 +306,12 @@ static void std_rim_point(unsigned i,float elapsed,float *p){
         lift=(prev+next-2*s->height[20])*.22f;
         lift=lift>10?10:lift< -10?-10:lift;
     }
-    p[1]=s->height[20]+lift+88+42*settle*settle+
-        13*world_sin(angle*3+(unsigned)(elapsed*417))+
+    p[1]=s->height[20]+lift+88+42*settle*settle;
+#ifndef STD_FORGE_MOON
+    unsigned angle=i*512;
+    p[1]+=13*world_sin(angle*3+(unsigned)(elapsed*417))+
         5*world_sin(angle*5-(unsigned)(elapsed*262));
+#endif
     p[2]=world_harvest.center[2]+2000*s->dz;
 }
 static void std_rim_prepare(void *a){
@@ -363,9 +376,11 @@ static void std_rim_emit(void *a,float elapsed,unsigned warning){
                 for(unsigned k=0;k<3;k++)line[v][k]=p[k]+(q[k]-p[k])*(u&15)/16.f;
             }
         }
+        // Both colours use GU scene depth. Forge draws the other field cues.
         stock_body_emit(a,0x5980+(warning?12:0)+j,line[8],0);
     }
-    // Glints follow the exact same validated intervals as the contour.
+#ifndef STD_FORGE_MOON
+    // Legacy GU strips retain their travelling highlights.
     for(unsigned j=0;j<4;j++){
         float age=elapsed-140;
         float head=(age<48?age*2.133333f:102.4f+(age-48)*.26f)+j*32;
@@ -384,6 +399,7 @@ static void std_rim_emit(void *a,float elapsed,unsigned warning){
         }
         if(v==13)stock_body_emit(a,0x5900+(warning?123:40)+j,sv.paths[4+j][6],0);
     }
+#endif
 }
 
 static void std_field(void *a,int casting,const float *cog){
@@ -411,8 +427,13 @@ static void std_field(void *a,int casting,const float *cog){
         for(unsigned i=0;i<4;i++){
             const float *key=moon_field[i][age];
             float point[]={sv.moon.center[0],sv.moon.center[1]+key[2],sv.moon.center[2]};
+#ifdef STD_FORGE_MOON
+            const float radii[4]={40,43,48,50};
+            if(key[3]>.014f)moon_wave(a,point,radii[i]*key[0],key[1],0,key[3]*1.5f,1);
+#else
             unsigned id=111+i+(key[3]<.15f?0:key[3]<.36f?4:8);
             if(key[3]>.014f)std_show(a,id,point,key[1],0,0,key[0]);
+#endif
         }
     }
     if(elapsed<140||harvest_prepared<HARVEST_SECTORS)return;
@@ -434,7 +455,11 @@ static void std_field(void *a,int casting,const float *cog){
             }
             float t=age>=11?age-11:age;
             float point[]={sv.moon.touch[0],sv.moon.touch[1]+55+t*3,sv.moon.touch[2]};
+#ifdef STD_FORGE_MOON
+            moon_spark(a,point,t<8?1.12f:(30-t)*.037f,MOON_WARN);
+#else
             std_show(a,127,point,0,0,t*.033f,t<8?1.12f:(30-t)*.037f);
+#endif
         }
     }
     std_rim_emit(a,elapsed,warning);

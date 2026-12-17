@@ -180,8 +180,8 @@ static int std_full_edge(void *a,unsigned tag,float f){
     /* Use the native parent interface. Overriding position/rotation here
        would discard the individual PEL offsets, including the closing cut. */
     unsigned char request[0x110] __attribute__((aligned(16)));
-    ((void (*)(void *))(main_base+0x40b10))(request);
-    put(request,8,2);
+    if(!std_fx_begin(request,0))return 0;
+
     put(request,0x1c,2);
     put(request,0xd0,(uptr)a+0xfd0);
     uptr proof=((uptr (*)(void *,u32,u32,void *))(main_base+0x2ae620))(a,1,uid,request);
@@ -525,6 +525,8 @@ static void std_blade(void *a,const float *b,unsigned tier,float size,float reac
 #include "std_aura.inc"
 #endif
 #endif
+#include "std_forge_moon.inc"
+#define STD_FORGE_MOON 1
 #include "std_moves.inc"
 #ifdef STD_SHARED_SPIRIT
 #include "std_shared_spirit.inc"
@@ -558,6 +560,7 @@ void ml_std_after_update(void){
 #include "mix_strokes.inc"
 static void std_tick(void *a){
 #ifdef STD_ORBIT
+    moon_fx.count=moon_fx.ready=0;
     sv.orbit.air=0;
 #endif
     std_sweep.count=0;
@@ -628,7 +631,12 @@ static void std_tick(void *a){
                 std_gu_emit(a,13,h->p,u16(a,HEADING)+(slot==2?4096:-4096),0);
             }
 #endif
-            std_show(a,h->id,h->p,yaw,0,h->angle,h->scale*(.4f+.12f*h->life));
+            float size=h->scale*(.4f+.12f*h->life);
+#ifdef STD_FORGE_MOON
+            if(slot==1)moon_cut(a,h->p,yaw,h->angle,size);
+            else
+#endif
+            std_show(a,h->id,h->p,yaw,0,h->angle,size);
             h->life--;
         }
     }

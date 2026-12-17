@@ -4,6 +4,7 @@ static WState world;
 static unsigned rise_helm_shouted;
 #if ML_WORLD_STYLE_ENHANCED
 #include "world_wire.inc"
+#include "std_fx_budget.inc"
 #include "rise_pad.inc"
 
 static float world_sin(unsigned);
@@ -577,8 +578,8 @@ static void rise_sacred_step_dust(void *a)
     if(!pel)return;
     rise_sacred_dust_emitted=1;
     unsigned char request[0x110] __attribute__((aligned(16)));
-    ((void (*)(void *))(main_base+0x40b10))(request);
-    put(request,8,2);put(request,20,word(request,20)|1);
+    if(!std_fx_begin(request,0))return;
+    put(request,20,word(request,20)|1);
     set_real(request,32,real(a,0x40));
     set_real(request,36,real(a,0x10f0));
     set_real(request,40,real(a,0x48));put(request,44,0);

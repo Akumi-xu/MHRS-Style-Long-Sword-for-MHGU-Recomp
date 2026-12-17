@@ -82,8 +82,8 @@ static void travel_spawn(unsigned i,const float *point)
 {
     unsigned char request[0x110] __attribute__((aligned(16)));
     void *a=travel_fx.a;
-    ((void (*)(void *))(main_base+0x40b10))(request);
-    put(request,8,2);put(request,20,word(request,20)|1);
+    if(!std_fx_begin(request,0))return;
+    put(request,20,word(request,20)|1);
     for(unsigned k=0;k<3;++k)set_real(request,32+4*k,point[k]);
     put(request,44,0);
     unsigned uid=0x4200+travel_resource_index(i);

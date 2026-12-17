@@ -1,18 +1,18 @@
 {
-  "version": "v1.33.0-Recomp",
+  "version": "v1.34.0-Recomp",
   "game": "MHGU 1.4.0",
   "recomp": "0.22.2",
   "forge": "2.0.0",
   "assets": {
     "Full": {
-      "name": "MHRS-Style-Long-Sword-v1.33.0-Recomp-Full.zip",
-      "bytes": 33520288,
-      "url": "https://github.com/Akumi-xu/MHRS-Style-Long-Sword-for-MHGU-Recomp/releases/download/v1.33.0-Recomp/MHRS-Style-Long-Sword-v1.33.0-Recomp-Full.zip"
+      "name": "MHRS-Style-Long-Sword-v1.34.0-Recomp-Full.zip",
+      "bytes": 33523332,
+      "url": "https://github.com/Akumi-xu/MHRS-Style-Long-Sword-for-MHGU-Recomp/releases/download/v1.34.0-Recomp/MHRS-Style-Long-Sword-v1.34.0-Recomp-Full.zip"
     },
     "ARC-Trimmed": {
-      "name": "MHRS-Style-Long-Sword-v1.33.0-Recomp-ARC-Trimmed.zip",
-      "bytes": 11879570,
-      "url": "https://github.com/Akumi-xu/MHRS-Style-Long-Sword-for-MHGU-Recomp/releases/download/v1.33.0-Recomp/MHRS-Style-Long-Sword-v1.33.0-Recomp-ARC-Trimmed.zip"
+      "name": "MHRS-Style-Long-Sword-v1.34.0-Recomp-ARC-Trimmed.zip",
+      "bytes": 11882614,
+      "url": "https://github.com/Akumi-xu/MHRS-Style-Long-Sword-for-MHGU-Recomp/releases/download/v1.34.0-Recomp/MHRS-Style-Long-Sword-v1.34.0-Recomp-ARC-Trimmed.zip"
     }
   }
 }

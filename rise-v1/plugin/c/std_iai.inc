@@ -111,8 +111,8 @@ static void std_begin(void *actor)
 static uptr stock_body_emit(void *actor,unsigned uid,const float *point,unsigned heading)
 {
     unsigned char request[0x110] __attribute__((aligned(16)));
-    ((void (*)(void *))(main_base+0x40b10))(request);
-    put(request,8,2);
+    if(!std_fx_begin(request,uid))return 0;
+
     put(request,20,word(request,20)|3);
     for (unsigned k=0;k<3;++k) set_real(request,32+4*k,point[k]);
     put(request,44,0);

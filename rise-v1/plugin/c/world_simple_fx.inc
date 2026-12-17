@@ -19,7 +19,7 @@ static uptr world_sfx_place(void *a,const float *point,unsigned uid,const float 
     if(ML_WORLD_STYLE_ENHANCED&&uid!=0x4152)return 0;
     if(!world_sfx_ready||*(void **)(main_base+0x18509e8)!=world_sfx_manager)return 0;
     unsigned char request[0x110] __attribute__((aligned(16)));
-    ((void (*)(void *))(main_base+0x40b10))(request);put(request,8,2);
+    if(!std_fx_begin(request,0))return 0;
     put(request,20,word(request,20)|1);
     for(unsigned k=0;k<3;++k)set_real(request,32+4*k,point[k]);put(request,44,0);
     unsigned counter_line=uid==0x3f6b||uid==0x3f70||uid==0x3f71||uid==0x3fc3||uid==0x3fc4;

@@ -140,6 +140,11 @@ void ml_ls_items_tick(Word main_text, Word actor, unsigned blue, unsigned wire)
 
 void ml_ls_draw_overlay(unsigned visible)
 {
+    extern void ml_moon_draw(Word,void *,float,float,float,float);
+    const Viewport *moon_view=igGetMainViewport();
+    if(moon_view && moon_view->size.y>=100.f)
+        ml_moon_draw(ls_item_actor,igGetForegroundDrawList_Nil(),moon_view->pos.x,moon_view->pos.y,
+                     moon_view->size.x,moon_view->size.y);
     if (!ls_item_actor || !visible || !scroll_hud) return;
     const Viewport *view = igGetMainViewport();
     void *draw = igGetForegroundDrawList_Nil();
