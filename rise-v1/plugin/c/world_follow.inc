@@ -131,6 +131,7 @@ static void world_contact_stop(void *manager,void *attack)
 #if ML_WORLD_STYLE_ENHANCED && ML_WORLD_PRESENTATION
 static unsigned rise_contact_shell(void *,unsigned *,unsigned *);
 #endif
+#include "std_skill_damage.inc"
 static void world_monster_damage(void *manager,void *attack,void *target,void *point,
                                  void *v1,void *v2,void *part,void *shape)
 {
@@ -140,6 +141,7 @@ static void world_monster_damage(void *manager,void *attack,void *target,void *p
      * Change the type after native collision filtering, then restore it before
      * returning to that pass. All other attacks retain their native path. */
 #if ML_WORLD_PRESENTATION && ML_WORLD_STYLE_ENHANCED
+    unsigned skill_shell=0;
     void *hunter=(void *)(uptr)world.actor;
     if(hunter && local_guild(hunter)){
         if((uptr)attack==(uptr)hunter+0x3020){
@@ -152,7 +154,7 @@ static void world_monster_damage(void *manager,void *attack,void *target,void *p
         }
         else{
             unsigned tier_fx=0,index_fx=0;
-            unsigned kind=rise_contact_shell(attack,&tier_fx,&index_fx);
+            unsigned kind=rise_contact_shell(attack,&tier_fx,&index_fx);skill_shell=kind;
             if(kind==W_KICK_HELM_SHELL&&point)std_helm_hit(hunter,point,tier_fx,index_fx);
             if(kind)rise_pad_contact(hunter,attack,kind,-1);
             if(kind>=4)rise_contact_audio(hunter,point,kind,u16(attack,0x34));
@@ -188,7 +190,7 @@ static void world_monster_damage(void *manager,void *attack,void *target,void *p
             u32 cut=word(attack,0x40)&2u;
             world_thrust_damage_target=target;
             put(attack,0x40,word(attack,0x40)&~2u);
-            world_original_monster_damage(manager,attack,target,point,v1,v2,part,shape);
+            ls_skill_damage(skill_shell,manager,attack,target,point,v1,v2,part,shape);
             if(u16(attack,0x34)==id)put(attack,0x40,word(attack,0x40)|cut);
             world_thrust_damage_target=previous_target;
 
@@ -215,7 +217,7 @@ static void world_monster_damage(void *manager,void *attack,void *target,void *p
             world_original_gauge_gain(owner,30,0,0);
             log_event("sacred_release_gain",world_hit,world_attack_id,before,word(owner,0x2780));
         }
-        world_original_monster_damage(manager,attack,target,point,v1,v2,part,shape);return;
+        ls_skill_damage(skill_shell,manager,attack,target,point,v1,v2,part,shape);return;
     }
 #if ML_WORLD_STYLE_ENHANCED
     world_helm_id_used=1;

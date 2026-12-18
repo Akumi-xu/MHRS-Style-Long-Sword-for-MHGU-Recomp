@@ -2,7 +2,7 @@
  * evict a lower class. Deadeye and Silverwind still use that controller
  * on area changes. Never request eviction for a local visual. Leave
  * headroom for native hits and other actors in the same update. */
-static int std_fx_begin(void *request, unsigned private_uid)
+static int std_fx_allowed(unsigned private_uid)
 {
     enum { GU_FX_LIMIT = 144, GU_FX_RESERVE = 32, RIM_SLOTS = 12 };
     const volatile u32 *live = (const volatile u32 *)(main_base + 0x1850a50);
@@ -22,7 +22,13 @@ static int std_fx_begin(void *request, unsigned private_uid)
             (private_uid >= 0x597b && private_uid < 0x597f))
             limit -= 12;
     }
-    if (*live >= limit) return 0;
+    return *live < limit;
+}
+
+static int std_fx_begin(void *request, unsigned private_uid)
+{
+    /* Geometry preflight cannot reserve a slot. Recheck at construction. */
+    if (!std_fx_allowed(private_uid)) return 0;
     /* The native constructor initializes priority (+8) to zero. */
     ((void (*)(void *))(main_base + 0x40b10))(request);
     return 1;

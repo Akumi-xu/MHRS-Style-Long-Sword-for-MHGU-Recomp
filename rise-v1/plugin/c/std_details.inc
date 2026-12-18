@@ -104,7 +104,14 @@ static void detail_echo(void *a,float f,float yaw,const float *center){
 }
 static void std_details(void *a,const float *b,const float *cog,float f,float yaw,int active){
     if(!cog||(!active&&u16(a,STATE)!=16)){sv.detail.life=0;return;}
+#ifdef STD_SPIRIT_BODY
+    /* Spirit flashes follow their own body emitters. Only Sacred's guard
+       sparks (or a missing guard bone) need the chest in this pass. */
+    const float *chest=active&&world.move==W_SACRED&&
+        (!b||world.source==W_SACRED_AUTO||world.source==W_SACRED_MANUAL)?world_bone(a,3):0;
+#else
     const float *chest=world_bone(a,3);
+#endif
     const float *center=chest?chest+12:cog+12;
     detail_echo(a,f,yaw,center);
     if(!active)return;

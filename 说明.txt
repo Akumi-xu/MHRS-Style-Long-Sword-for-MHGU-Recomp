@@ -1,0 +1,36 @@
+崛起风格太刀 v1.36.0-Recomp
+
+为 MHGU 太刀加入崛起风格，支持替换技、朱苍两书和疾替。可使用见切、特殊纳刀、居合、神威居合、樱花铁虫气刃斩、刚气刃斩、水月架势和圆月。
+支持飞翔踢登龙和冰原气刃突刺登龙。拔刀时按 R+X 发动气刃突刺，开启 R/ZR 分离后改用 ZR+X。
+大居合可选崛起式反击命中升刃并追击三次，或世界式增伤、反击失败掉刃。命中震屏和特效强度固定为标准。
+
+1.36 更新
+在任一替换技书按 X 进入「太刀设置 → 太刀技能」。两书共用，纳刀术、神威蓄力回避距离、寒气炼成、风绕、蓄力大师五选三。特殊纳刀与神威居合可同时调速，共占一个技能位。寒气槽仅在开启寒气炼成时显示，位于练气槽右侧。
+翔虫使 Lv3 常驻。悬停及打开任务菜单时暂停虫槽回复。修复按住 ZL 下拉右摇杆误触疾翔或拔刀的问题。动态按键提示在松开 ZL 后开始倒计时。
+本轮功能在 Windows Recomp 0.22.2、Forge 2.0.0 单人副本验证。安卓和联机未测。
+
+安装方法
+完整版和 ARC 裁剪版功能相同，只安装一份。裁剪版需要 Recomp 支持 ARC 差分合并，不确定时选完整版。
+使用 MHGU 1.4.0 和支持 Forge 的 Recomp。退出游戏，备份存档并移出旧版及其他太刀动作 MOD。
+Windows 将 romfs 解压到 mods/MHGU_Rise_Longsword/ 下。安卓可在支持 ZIP 导入的 Recomp 中导入整包。
+装备太刀，在装备箱的「更改风格・狩技」中选择「崛起风格」。按 A 设置替换技，按 X 打开太刀设置。
+
+安卓使用 morerokk/MHGURecomp 以外的版本时，请选完整版。
+
+Rise Style Long Sword v1.36.0-Recomp
+
+Adds Rise-style Long Sword combat to MHGU with Switch Skills, two scrolls and Switch Skill Swap. Includes Foresight Slash, Special Sheathe, Iai attacks, Sacred Sheathe, Silkbind Sakura Slash, Tempered Spirit Blade, Serene Pose and Harvest Moon.
+Use Soaring Kick or Iceborne-style Spirit Thrust to launch Spirit Helm Breaker. Press R+X with your weapon drawn for Spirit Thrust, or ZR+X with separate dash and weapon controls.
+Choose Rise-style Iai Spirit Slash for a level gain and three follow-ups on a successful counter hit, or World-style for higher damage and a level loss on a failed counter. Hit shake and effects use standard intensity.
+
+Changes in 1.36
+Press X on either scroll and open Long Sword Settings > Long Sword Skills. Activate up to three of Quick Sheathe, Sacred Sheathe Evade Extender, Frostcraft, Wind Mantle and Charge Master. Both scrolls share these skills. Special and Sacred Sheathe speeds can be adjusted independently and share one slot. The ice gauge appears to the right of the Spirit Gauge only with Frostcraft active.
+Wirebug Whisperer Lv3 is always active. Wirebug recovery pauses while hanging or using the quest menu. Moving the right stick down while holding ZL no longer triggers a Wiredash or draw attack. Timed hints count down after ZL is released.
+Gameplay tested in single-player on Windows Recomp 0.22.2 with Forge 2.0.0. Android and multiplayer are untested.
+
+Installation
+Install only one edition. Both have the same features. ARC Trimmed requires ARC merging in Recomp. Choose Full if unsure.
+Requires MHGU 1.4.0 and Forge-enabled Recomp. Close the game, back up your save and remove earlier versions and conflicting Long Sword movesets.
+On Windows extract romfs into mods/MHGU_Rise_Longsword/. On Android use Import mod (zip) where available.
+Equip a Long Sword and select Rise Style under Change Style/Arts at the Item Box. Press A for Switch Skills then X for Long Sword Settings.
+On Android, use Full unless you run morerokk/MHGURecomp.

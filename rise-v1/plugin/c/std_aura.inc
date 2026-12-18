@@ -26,6 +26,7 @@ static void std_orbit(void *a,const float *cog,const float *blade,unsigned level
     sv.orbit.wisp+=(step+246)*dt;
     sv.orbit.clock+=dt;
     sv.orbit.last=age;
+    if(!std_fx_allowed(0x6800+level))return;
     float center[3];
     for(unsigned k=0;k<3;k++){
         float target=blade?blade[12+k]+15*blade[8+k]:cog[12+k];
@@ -54,15 +55,17 @@ static void std_orbit(void *a,const float *cog,const float *blade,unsigned level
     /* Two different cycles share the same twenty masks. The airborne
      * version uses only the original outer flame and curves. */
     unsigned clock=sv.orbit.clock;
-    float mist[]={cog[12],cog[13]+19,cog[14]};
-    stock_body_emit(a,keys[32+(clock/2)%20][0],mist,0);
+    /* Ground charge keeps the mist only at the start of each level.
+       The core, hilt and orbit remain continuous even during steps. */
+    if(sv.orbit.air||age<12){
+        float mist[]={cog[12],cog[13]+19,cog[14]};
+        stock_body_emit(a,keys[32+(clock/2)%20][0],mist,0);
+    }
     if(sv.orbit.air)return;
     unsigned rise=(clock/4)%10;
     if(rise>5)rise=10-rise;
     float sn=world_sin(sv.orbit.wisp),cs=world_sin(sv.orbit.wisp+16384);
     float core[]={cog[12]+5*sn,cog[13]+3+4*cs,cog[14]+5*cs};
-    float glint[]={mist[0]-8*sn,mist[1]+6*sn,mist[2]-8*cs};
-    stock_body_emit(a,keys[11-rise][0],glint,0);
     stock_body_emit(a,keys[12+(clock/3)%20][0],core,0);
     if(blade){
         float p[3];

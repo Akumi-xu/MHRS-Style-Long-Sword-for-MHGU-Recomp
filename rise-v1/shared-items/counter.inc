@@ -76,11 +76,10 @@ static unsigned weapon_button(void)
 }
 
 #ifdef RISE_LS_ITEMS
-enum { LS_PAD_VIRTUAL_WEAPON = 1u << 31 };
 extern unsigned ml_ls_item_weapon_sample(unsigned pressed);
 static Word physical_weapon_button(void)
 {
-    if (rise_control_mode() == 1) return LS_PAD_VIRTUAL_WEAPON;
+    if (rise_control_mode() == 1) return SETTINGS_MORPH; /* physical ZR */
     return weapon_button() == HUNTER_ZR ? SETTINGS_MORPH : PAD_R;
 }
 #endif
@@ -100,7 +99,7 @@ static bool weapon_action_sample(bool pressed)
 static bool ls_sheathed_spirit_pressed(Word pressed, Word held)
 {
     if (rise_control_mode() == 1)
-        return (pressed & LS_PAD_VIRTUAL_WEAPON) || ml_ls_item_weapon_sample(1);
+        return (pressed & SETTINGS_MORPH) || ml_ls_item_weapon_sample(1);
     Word chord = physical_weapon_button() | PAD_X | PAD_A;
     return (pressed & chord) && (held & chord) == chord;
 }

@@ -138,19 +138,29 @@ void ml_ls_items_tick(Word main_text, Word actor, unsigned blue, unsigned wire)
     else if (scroll_hud_age < 11.f) scroll_hud_age += step;
 }
 
+#include "std_frost_hud.inc"
 void ml_ls_draw_overlay(unsigned visible)
 {
-    extern void ml_moon_draw(Word,void *,float,float,float,float);
-    const Viewport *moon_view=igGetMainViewport();
-    if(moon_view && moon_view->size.y>=100.f)
-        ml_moon_draw(ls_item_actor,igGetForegroundDrawList_Nil(),moon_view->pos.x,moon_view->pos.y,
-                     moon_view->size.x,moon_view->size.y);
     if (!ls_item_actor || !visible || !scroll_hud) return;
     const Viewport *view = igGetMainViewport();
     void *draw = igGetForegroundDrawList_Nil();
     void *font = igGetFont();
     if (view && view->size.y >= 100.f && draw && font) {
         draw_scroll_icon(draw,font,view);
+        extern unsigned ml_ls_skill_hud(unsigned);
+        unsigned skill=ml_ls_skill_hud(ls_item_actor);
+        if(skill){
+            float unit=view->size.y/1080.f;
+            float x=view->pos.x+view->size.x*.5f;
+            float y=view->pos.y+1046.f*unit;
+            unsigned cap=(skill>>8)&255, fill=skill&255, stage=skill>>16;
+            if(cap && scroll_texture)ls_draw_frost_hud(draw,view,fill,cap);
+            for(unsigned i=0;i<stage;++i){
+                float dx=x+(93.f+12.f*i)*unit;
+                ImDrawList_AddTriangleFilled(draw,(Vec2){dx,y-10*unit},(Vec2){dx+9*unit,y-5*unit},
+                    (Vec2){dx,y},0xff8effad);
+            }
+        }
     }
 }
 
@@ -176,6 +186,11 @@ unsigned ml_ls_common_ledge_wirefall(Word actor)
        FIELD(uint16_t,actor,ACTION_NO)!=1||FIELD(uint8_t,actor,PHYSICS_MODE)!=2||
        hopper_grounded(actor))return 0;
     return start_wirefall(actor,false,false);
+}
+
+unsigned ml_ls_common_hanging(Word actor)
+{
+    return wiredash.phase == DASH_HANG && actor && dash_bound(actor);
 }
 
 unsigned ml_ls_common_travel_tick(Word actor)
@@ -376,6 +391,8 @@ unsigned ml_ls_finish_moving_sheathe(Word actor,unsigned action)
         float start=action==FIELD_DASH_ACTION?26.f:action==FIELD_RUN_ACTION?48.f:0.f;
         unsigned blend=action==FIELD_DASH_ACTION?20:action==FIELD_RUN_ACTION?16:10;
         enter_field_gait(actor,action,start,blend);
+        if(field_gait.entering==actor && (action==FIELD_RUN_ACTION || action==FIELD_DASH_ACTION))
+            field_gait.sheathe_entry=true;
     }
     return !is_action(actor,1,3);
 }

@@ -23,7 +23,6 @@ static int std_can_release(void)
            word((void *)main_base,0x887664)==0xe59f0010u;
 }
 
-#include "std_body_light.inc"
 static void std_release_bank(unsigned stage)
 {
     void *manager=*(void **)(main_base+0x18509e8);
@@ -35,7 +34,6 @@ static void std_release_bank(unsigned stage)
     /* Let a pending native read finish before dropping our reference. */
     if((effects && !(byte(effects,0x50)&0x51)) ||
        (media && !(byte(media,0x50)&0x51)))return;
-    std_body_gain(effects,1);
     iai_handle=iai_manager=std_pel=iai_arc=std_media=0;
     std_effect_cursor=std_media_cursor=std_pel_index=iai_failed=0;
     iai_casts[0].owner=iai_casts[1].owner=0;
@@ -122,7 +120,6 @@ static int iai_bank_ready(void)
     for(unsigned i=0;i<sizeof(iai_models)/sizeof(iai_models[0]);i++){
         if(!iai_models[i].resource){iai_failed=1;log_event("rise_iai_missing",i,0,0,0);return 0;}
     }
-    std_body_gain(iai_arc,0);
     sacred_body_bind(std_pel);
     iai_handle=std_acquire_pel(manager,std_pel,&std_pel_index);
     if(!iai_handle)return 0;

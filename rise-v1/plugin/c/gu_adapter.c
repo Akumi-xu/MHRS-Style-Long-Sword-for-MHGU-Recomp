@@ -111,7 +111,7 @@ static unsigned rise_ls_control_mode, rise_ls_blocked_faces;
 static unsigned rise_ls_split_sheathe(unsigned buttons,const void *slot);
 static NativeCall original_hunter_input, original_sword_input;
 enum { LS_JOY_DASH_R=0x40, LS_JOY_DASH_ZR=0x800, LS_JOY_WEAPON=0x8000,
-       LS_JOY_Y=0x10, LS_PAD_R=0x200, LS_PAD_ZR=0x800, LS_PAD_VIRTUAL_WEAPON=1u<<31 };
+       LS_JOY_Y=0x10, LS_PAD_R=0x200, LS_PAD_ZR=0x800 };
 
 static unsigned rise_ls_dash_mask(void)
 {
@@ -169,7 +169,7 @@ static void ml_pad_read(void)
            rise_ls_split_sheathe(raw,(const void *)(pad+(u32)index*0xb50)))
             raw|=0x8000;
         raw &= ~rise_ls_blocked_faces;
-        weapon=!(rise_ls_blocked_faces&LS_PAD_VIRTUAL_WEAPON)&&ml_ls_item_weapon_sample(0);
+        weapon=!(rise_ls_blocked_faces&rise_ls_physical_weapon())&&ml_ls_item_weapon_sample(0);
         if(weapon||rise_ls_physical_weapon()==LS_PAD_ZR)raw&=~LS_PAD_ZR;
     }
 #endif
@@ -293,14 +293,14 @@ static void world_scroll_consume_faces(void *map,void *slot,unsigned mask)
 {
     /* Cover direct sPad readers and the remapped gameplay buttons. */
     for(unsigned offset=0x1d0;offset<=0x1f8;offset+=8)
-        put(slot,offset,word(slot,offset)&~(mask&~LS_PAD_VIRTUAL_WEAPON));
+        put(slot,offset,word(slot,offset)&~mask);
     unsigned mapped=0;
     if(mask&SCROLL_PAD_X){mapped|=0x20;held&=~ML_X;}
     if(mask&SCROLL_PAD_A){mapped|=0x100;held&=~ML_A;}
     if(mask&SCROLL_PAD_B){mapped|=0x80;held&=~ML_B;}
     if(mask&0x800u)mapped|=LS_JOY_DASH_ZR;
-    if(mask&LS_PAD_VIRTUAL_WEAPON)mapped|=LS_JOY_WEAPON|rise_ls_dash_mask();
-    if(mask&(LS_PAD_VIRTUAL_WEAPON|rise_ls_physical_weapon()))held&=~ML_R;
+    if(rise_ls_control_mode==1&&(mask&LS_PAD_ZR))mapped|=LS_JOY_WEAPON|rise_ls_dash_mask();
+    if(mask&rise_ls_physical_weapon())held&=~ML_R;
     world_scroll_filter_buttons(map,mapped);
 }
 
@@ -2653,6 +2653,9 @@ static u32 update(void *a,u32 b,u32 c,u32 d,NativeCall original)
         if(controller.actor==(u32)(uptr)a)ml_reset(&controller);
 #if ML_WORLD_COMBAT
 #if ML_WORLD_STYLE_ENHANCED
+        if(ls_sk.actor==a)ls_sk=(LsSkills){0};
+        if(world_wire.actor==a)world_wire.actor=0;
+        if(world_harvest.actor==a)world_harvest.actor=0;
         ml_ls_common_stop(a);if(travel_fx.a==a)travel_fx_clear(a);if(sv.actor==a){sv.actor=0;__atomic_store_n(&std_mix_owner,0,__ATOMIC_RELAXED);}
         if(world_iai_put_away.actor==a)world_iai_put_away.actor=0;
 #endif

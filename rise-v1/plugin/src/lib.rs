@@ -37,7 +37,7 @@ fn main(){
     #[cfg(all(ml_world_presentation,not(ml_world_style_enhanced)))]
     info!("[ml-rebuild] World Style v1.2-Recomp");
     #[cfg(ml_world_style_enhanced)]
-    info!("[ml-rebuild] Rise LS V1.34.0 standard native-fx Recomp");
+    info!("[ml-rebuild] Rise LS V1.36.0 standard native-fx Recomp");
     #[cfg(all(ml_animation_preview,not(ml_attachment_preview)))]
     info!("[ml-rebuild] build=body-preview-1 scope=animation_probe combat_ready=0");
     #[cfg(ml_attachment_preview)]
@@ -49,7 +49,7 @@ fn main(){
     BASE.store(base,Ordering::Relaxed);
     forge::install_hook!(base,sample_pad);
     #[cfg(ml_world_style_enhanced)]
-    info!("[ml-rebuild] Rise LS standard installed (FX reserve, Forge Moon GU Rim)");
+    info!("[ml-rebuild] Rise LS standard installed (WireFix, FX reserve, GU Moon Cached Rim)");
     #[cfg(not(ml_world_style_enhanced))]
     info!("[ml-rebuild] installed independent World style");
 }

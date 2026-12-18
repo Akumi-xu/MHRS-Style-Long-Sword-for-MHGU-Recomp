@@ -9,9 +9,13 @@
 #define STD_PRISM 1
 #define STD_ORBIT 1
 enum { STD_COUNT=245 };
+#ifndef STD_ORBIT
+/* Older preview profiles have no controller budget. */
+#define std_fx_allowed(uid) 1
+#endif
 enum { STD_THREAD_FIRST=223, STD_ICE_CORE=STD_COUNT-2, STD_ICE_EDGE=STD_COUNT-1 };
 static void *std_res[STD_COUNT];
-static unsigned std_cast_tier;
+enum { std_cast_tier=1 }; /* Fixed ice palette for the detached Iai arcs. */
 /* Register the v, w and x series plus the seven charge curves. Confirm the complete
    path when registering, and pointer identity on every draw. */
 static unsigned std_resource_index(const char *n){
@@ -59,7 +63,7 @@ static struct {
     float coil_frame;
     struct {
         unsigned serial,launched,edges,warning,done,contact;
-        unsigned scanned,slots;
+        unsigned scanned,slots,settled;
         unsigned char connected[128],start[12],span[12];
         float lines[12][17][3];
         float wrist[3],cog[3],center[3],touch[3],touched,clock;
@@ -181,7 +185,7 @@ static int std_full_edge(void *a,unsigned tag,float f){
        would discard the individual PEL offsets, including the closing cut. */
     unsigned char request[0x110] __attribute__((aligned(16)));
     if(!std_fx_begin(request,0))return 0;
-
+    
     put(request,0x1c,2);
     put(request,0xd0,(uptr)a+0xfd0);
     uptr proof=((uptr (*)(void *,u32,u32,void *))(main_base+0x2ae620))(a,1,uid,request);
@@ -452,11 +456,17 @@ static void std_blade(void *a,const float *b,unsigned tier,float size,float reac
     if(spirit)sv.detail.life=0;
     else
 #endif
-    if(spirit||tag==39||tag==40||tag==5||tag==35)sv.detail.drawn=tag;
+    if(spirit||tag==39||tag==40||tag==5)sv.detail.drawn=tag;
 #endif
     if(!tag||sv.trail!=tag||f<sv.sample||f>sv.sample+4){
         sv.count=0;sv.trail=tag;
         if(tag)log_event("std_trail",tag,tier,(unsigned)(f*100),u16(a,MOTION));
+    }
+    /* Preserve motion transitions and trace events for cuts that no longer
+       draw a blade overlay. Serene and Tempered still need the echo curve. */
+    if(!spirit && !(tag>=3&&tag<=5) && !(tag>=10&&tag<=16) && tag!=39 && tag!=40){
+        sv.count=0;sv.sample=f;sv.reach=reach;
+        return;
     }
     unsigned advanced=tag&&(!sv.count||sv.sample!=f);
     if(advanced){
@@ -473,7 +483,10 @@ static void std_blade(void *a,const float *b,unsigned tier,float size,float reac
         sv.sample=f;
     }
     sv.reach=reach;
-    if(!spirit&&(tag<10||tag>=20)&&size>.32f&&(!sv.signal||sv.rank!=tier))stock_body_emit(a,0x5908+tier,b+12,0);
+    /* Sacred release uses its own stage. Other cuts must never inherit
+       the live spirit color, even for the short weapon overlay. */
+    unsigned sacred=tag>=3&&tag<=5;
+    if(sacred&&size>.32f&&(!sv.signal||sv.rank!=tier))stock_body_emit(a,0x5908+tier,b+12,0);
     if(sv.count){
         for(unsigned k=0;k<3;k++){
             sv.tip[0][k]=b[12+k]+181*b[8+k];sv.inner[0][k]=b[12+k]+143*b[8+k];sv.grip[0][k]=b[12+k];
@@ -502,20 +515,16 @@ static void std_blade(void *a,const float *b,unsigned tier,float size,float reac
             }
         }
 #else
-        if(sv.count>1)stock_body_emit(a,0x5936+tier,b+12,0);
+        if(sv.count>1)stock_body_emit(a,0x5936,b+12,0);
 #endif
         return;
     }
-    if(sv.count>1&&tag>=10&&tag<20){
-        stock_body_emit(a,0x5918+(tag<=16?0:tier),b+12,0);
-    }else if(sv.count>1&&((tag>=3&&tag<=5)||tag>=30)){
+    if(sv.count>1&&tag>=10&&tag<=16){
+        stock_body_emit(a,0x5918,b+12,0);
+    }else if(sv.count>1&&sacred){
         if(size>.33f)stock_body_emit(a,0x591c+tier,b+12,0);
         if(size>.5f)stock_body_emit(a,0x5920+tier,b+12,0);
-        if(size>1.1f)stock_body_emit(a,(tag<=5?0x5918:0x5914)+tier,b+12,0);
-    }else if(sv.count>1){
-        stock_body_emit(a,0x5900+tier,b+12,0);
-        if(size>.73f)stock_body_emit(a,0x5910+tier,b+12,0);
-        if(size>1.1f)stock_body_emit(a,0x5914+tier,b+12,0);
+        if(size>1.1f)stock_body_emit(a,0x5918+tier,b+12,0);
     }
 
 }
@@ -525,8 +534,6 @@ static void std_blade(void *a,const float *b,unsigned tier,float size,float reac
 #include "std_aura.inc"
 #endif
 #endif
-#include "std_forge_moon.inc"
-#define STD_FORGE_MOON 1
 #include "std_moves.inc"
 #ifdef STD_SHARED_SPIRIT
 #include "std_shared_spirit.inc"
@@ -555,12 +562,13 @@ void ml_std_after_update(void){
     sv.actor=0;
     __atomic_store_n(&std_dry_owner,0,__ATOMIC_RELAXED);
     __atomic_store_n(&std_mix_owner,0,__ATOMIC_RELAXED);
+    ls_sk=(LsSkills){0};
+    world_wire.actor=world_harvest.actor=0;
     std_release_bank(stage);
 }
 #include "mix_strokes.inc"
 static void std_tick(void *a){
 #ifdef STD_ORBIT
-    moon_fx.count=moon_fx.ready=0;
     sv.orbit.air=0;
 #endif
     std_sweep.count=0;
@@ -576,8 +584,6 @@ static void std_tick(void *a){
         sb_state.actor=0;
         sv=(__typeof__(sv)){.actor=a,.area=area,.rank=rank,.tier=rank,.gauge=word(a,0x2780)};
     }
-    if(world_bound && world.move==W_BIG && motion==0x500+world.slot && real(a,FRAME)<18)
-        std_cast_tier=rank;
 #if defined(STD_SHARED_SPIRIT) && !defined(STD_AZURE)
     if(std_first_charge){
         void *owner=std_first_charge;

@@ -270,6 +270,8 @@ static float mix_helm_entry_rate;
 static float __attribute__((pcs("aapcs-vfp"))) world_attack_scale(void *collider)
 {
     float scale=world_original_attack_scale(collider);
+    if(collider && collider==ls_skill_scale.collider && ls_skill_scale.percent>100 &&
+       u16(collider,0x34)==ls_skill_scale.id)scale*=(float)ls_skill_scale.percent/100.f;
     if(mix_helm_entry_rate && world_owns_weapon_hit(collider)){
         scale*=mix_helm_entry_rate;
         log_event("helm_entry",world_hit,u16(collider,0x38),word(&mix_helm_entry_rate,0),word(&scale,0));

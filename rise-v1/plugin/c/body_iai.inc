@@ -135,6 +135,9 @@ static void iai_body_step(IaiBodyRun *run,void *actor,int running,float frame)
         frame=run->last_frame+(world_elapsed-run->last_time)*60.f;
     }
     if (frame>=125) { run->owner=0;return; }
+    /* Share live matrices only inside this emitter step. Each tail keeps
+       its own last valid basis across cancels and motion transitions. */
+    const float *joints[2]={0};
     for (unsigned t=0;t<IAI_BODY_TRACKS;++t) {
         const typeof(iai_body_tracks[0]) *track=iai_body_tracks+t;
         float elapsed=frame-40-track->delay;
@@ -153,7 +156,9 @@ static void iai_body_step(IaiBodyRun *run,void *actor,int running,float frame)
 #endif
         IaiBodyEmitter *e=run->emit+t;
         if (age<e->next || (!running && (!e->born || track->entry==4))) continue;
-        const float *bone=running?world_bone(actor,track->entry==5?8:0):e->basis;
+        unsigned hand=track->entry==5;
+        if(running&&!joints[hand])joints[hand]=world_bone(actor,hand?8:0);
+        const float *bone=running?joints[hand]:e->basis;
         if (!bone) continue;
         if (running) for (unsigned k=0;k<16;++k) e->basis[k]=bone[k];
         const typeof(iai_body_keys[0]) *key=iai_body_keys+track->first+age;

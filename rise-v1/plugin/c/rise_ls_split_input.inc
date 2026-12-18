@@ -55,7 +55,7 @@ static u32 rise_ls_hunter_input(void *actor,u32 b,u32 c,u32 d)
     const unsigned shoulders=LS_JOY_DASH_R|LS_JOY_DASH_ZR|LS_JOY_WEAPON;
     const unsigned menu_buttons=SCROLL_PAD_L|0x400u|SCROLL_PAD_MENU;
     const unsigned weapon_allowed=!(buttons&menu_buttons)&&
-        !(rise_ls_blocked_faces&(LS_PAD_ZR|LS_PAD_VIRTUAL_WEAPON));
+        !(rise_ls_blocked_faces&LS_PAD_ZR);
 
     if(actor!=rise_ls_input.actor||area!=rise_ls_input.area||split!=rise_ls_input.split){
         rise_ls_input.actor=actor;

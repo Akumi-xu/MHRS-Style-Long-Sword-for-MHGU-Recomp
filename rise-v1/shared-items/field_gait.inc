@@ -15,6 +15,7 @@ static struct {
     Word actor, entering;
     unsigned source, alias, entry_action, entry_blend;
     Word wire_idle;
+    bool sheathe_entry;
     bool idle_start;
     float idle_first;
     const struct RootTurnTrack *turn;
@@ -146,6 +147,7 @@ static bool field_allow_light_walk(Word actor)
 static void enter_field_gait(Word actor, unsigned action, float first, unsigned blend)
 {
     field_gait.carry_step_actor = 0;
+    field_gait.sheathe_entry = false;
     request_action(actor, 2, action);
     if (is_action(actor, 2, action)) {
         field_gait.entering = actor;
@@ -176,7 +178,7 @@ static void bind_field_gait(Word actor, Word *motion, Word *flags, float *blend,
     unsigned previous_family = field_start_family(previous);
     unsigned source = 0, mix = 10;
     float first = 0.f, frame = FIELD(float, actor, MAIN_FRAME);
-    bool skip_start = false;
+    bool skip_start = false, sheathe_stride = false;
     if (action == FIELD_TIRED_ACTION && *motion == 39 &&
         (field_dash_loop(previous) || field_start_family(previous) < 2)) {
         source = FIELD_TIRED_LOOP;
@@ -202,6 +204,7 @@ static void bind_field_gait(Word actor, Word *motion, Word *flags, float *blend,
             field_gait.entering = 0;
             first = field_gait.entry_frame;
             mix = field_gait.entry_blend;
+            sheathe_stride = field_gait.sheathe_entry;
             skip_start = true;
         } else if (field_gait_loop(previous)) {
             first = previous == FIELD_WALK_LOOP ? frame * (51.f / 71.f) : frame;
@@ -268,7 +271,9 @@ static void bind_field_gait(Word actor, Word *motion, Word *flags, float *blend,
         int angle = (int16_t)(input_heading(actor)-FIELD(uint16_t, actor, HEADING));
         if (action==FIELD_RUN_ACTION && source==FIELD_RUN_START &&
             angle>-4096 && angle<4096) first=wire_stride ? 22.f : 4.f;
-        if (mix>6) mix=6;
+        /* Native weapon-off cleanup can briefly publish idle. A moving
+           sheathe already supplied its own stride phase and blend. */
+        if (mix>6 && !sheathe_stride) mix=6;
     }
     field_gait.idle_first=first;
     field_gait.actor = actor;

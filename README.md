@@ -2,45 +2,28 @@
 >
 > My friend [CDD0321](https://github.com/CDD0321/MHGU-WORLD-STYLE-LONG-SWORD) has taken over development of the World-Style Long Sword.
 
-# 崛起风格太刀 / Rise-Style Long Sword v1.34.0-Recomp
+# 崛起风格太刀 / Rise-Style Long Sword v1.36.0-Recomp
 
-**安卓用户请注意**　除 [morerokk/MHGURecomp](https://github.com/morerokk/MHGURecomp) 外，其他安卓版本请下载**完整版**。两版功能相同，只装一份。
+[完整版 / Full](https://github.com/Akumi-xu/MHRS-Style-Long-Sword-for-MHGU-Recomp/releases/download/v1.36.0-Recomp/MHRS-Style-Long-Sword-v1.36.0-Recomp-Full.zip) · [裁剪版 / ARC Trimmed](https://github.com/Akumi-xu/MHRS-Style-Long-Sword-for-MHGU-Recomp/releases/download/v1.36.0-Recomp/MHRS-Style-Long-Sword-v1.36.0-Recomp-ARC-Trimmed.zip) · [发布页 / Release](https://github.com/Akumi-xu/MHRS-Style-Long-Sword-for-MHGU-Recomp/releases/tag/v1.36.0-Recomp)
 
-**Android users**　If you use any build other than [morerokk/MHGURecomp](https://github.com/morerokk/MHGURecomp), download **Full**. Both editions have the same features. Install only one.
+## 中文
 
-| 下载 / Download | 如何选择 / Which to use |
-| --- | --- |
-| [完整版 / Full](https://github.com/Akumi-xu/MHRS-Style-Long-Sword-for-MHGU-Recomp/releases/download/v1.34.0-Recomp/MHRS-Style-Long-Sword-v1.34.0-Recomp-Full.zip) | 已合并 23 个 ARC，不依赖运行时合并。 / Includes 23 pre-merged archives. No runtime merging required. |
-| [ARC 裁剪版 / ARC Trimmed](https://github.com/Akumi-xu/MHRS-Style-Long-Sword-for-MHGU-Recomp/releases/download/v1.34.0-Recomp/MHRS-Style-Long-Sword-v1.34.0-Recomp-ARC-Trimmed.zip) | 适用于支持 ARC 差分合并的 Recomp。 / For Recomp builds that support ARC merging. |
+- 新增太刀技能菜单。纳刀术、神威蓄力回避距离、寒气炼成、风绕、蓄力大师五选三。特殊纳刀与神威居合可分别调速，共用一个名额。开启寒气炼成后，练气槽右侧显示六花冰纹槽。
+- 翔虫使 Lv3 常驻。修复按住 ZL 下拉右摇杆时误触疾翔和拔刀。悬停时暂停虫槽回复，按键提示可关闭。
+- 圆月改用精简的 GU 特效，移除跟随刃色变化的旧刀光，改善移动收刀过渡。震屏和特效固定为标准强度。
 
-[发布页 / Release](https://github.com/Akumi-xu/MHRS-Style-Long-Sword-for-MHGU-Recomp/releases/tag/v1.34.0-Recomp)
+**安装与更新**　MHGU 1.4.0，支持 Forge 的 Recomp。只装一版。裁剪版需要运行时 ARC 合并，不确定时选完整版。安卓使用非 morerokk 版本时请选完整版。退出游戏，备份存档，将旧版及冲突的同武器动作 MOD 移出 mods。Windows 解压后应有 `mods/MHGU_Rise_Longsword/romfs/nativeNX/`。安卓可使用 Recomp 的 ZIP 导入。装备对应武器，在装备箱「更改风格・狩技」选择崛起风格，按 A 配置替换技，在书页按 X 进入设置。卸载前先切回原版风格，退出游戏后移除 MOD。
 
-### 1.34 更新
+**验证范围**　Windows Recomp 0.22.2、Forge 2.0.0 单人副本，两款 MOD 共装测试了悬停和大击飞受身。沿用发布前候选的实测结果，最终安装包未另测。安卓和联机未测。
 
-- 修复了圆月与居合特效密集时可能引发的怪物换区崩溃（[#14](https://github.com/Akumi-xu/MHRS-Style-Long-Sword-for-MHGU-Recomp/issues/14)）。太刀特效不再抢占怪物正在使用的特效对象。场面繁忙时会减少部分装饰光效。
-- 圆月外圈简化为一条青色细线，靠近边界时变红。GU 绘制外圈，怪物可以挡住身后的线。Forge 绘制施放波纹、触边提示和圆月追加斩光。圆月范围、保气判定和追加伤害不变。
+## English
 
-### What's new in 1.34
+- Choose three of Quick Sheathe, Sacred Sheathe Evade Extender, Frostcraft, Wind Mantle and Charge Master. Special and Sacred Sheathe speeds can be set independently in one slot. Frostcraft adds an ice gauge to the right of the Spirit Gauge.
+- Wirebug Whisperer Lv3 is always active. Holding ZL and moving the right stick down no longer triggers a Wiredash or draw attack. Hanging pauses Wirebug recovery. Button hints are optional.
+- Harvest Moon uses lighter GU effects. Removed old aura-dependent slash trails and smoothed moving sheath transitions. Hit shake and effects use standard intensity.
 
-- Fixed a crash that could occur when monsters changed areas after overlapping Harvest Moon and Iai effects ([#14](https://github.com/Akumi-xu/MHRS-Style-Long-Sword-for-MHGU-Recomp/issues/14)). Long Sword effects no longer evict effects held by monsters. Some decorative effects may be reduced in busy scenes.
-- Harvest Moon now has a thin cyan outline that turns red near the edge. GU draws the line so monsters can obscure it. Forge draws the casting ripples, boundary cues and Harvest Moon follow-up slashes. The radius, Spirit Gauge protection and follow-up damage are unchanged.
+**Installation and updates**　Use MHGU 1.4.0 with Forge-enabled Recomp. Install one edition. ARC Trimmed requires runtime ARC merging. Choose Full if unsure. On Android, use Full unless running morerokk/MHGURecomp. Close the game, back up your save and move older versions and conflicting movesets outside mods. On Windows extract to `mods/MHGU_Rise_Longsword/` so it contains romfs/nativeNX. On Android use ZIP import where available. Equip the weapon, select Rise Style under Change Style/Arts at the Item Box, press A for Switch Skills and X on either scroll for settings. To uninstall, switch to a stock style, close the game and remove the mod.
 
-### 安装和设置 / Installation and settings
-
-MHGU 1.4.0 · Recomp + Forge
-
-圆月的施放和追加斩光需要 Forge ImGui 支持。这些效果可能显示在怪物前方。
-
-Harvest Moon cast and follow-up effects require Forge ImGui support and may appear in front of monsters.
-
-退出游戏，备份存档并移出旧版及其他太刀招式 MOD。Windows 将 ZIP 内的 `romfs` 解压至 `mods/MHGU_Rise_Longsword/`。安卓使用 Recomp 的 ZIP 导入功能。装备太刀，在装备箱的「更改风格・狩技」中选择「崛起风格」。A 设置替换技，X 打开共用设置，L/R 翻页。卸载前换回原生风格，退出游戏后移除本 MOD。
-
-Close the game, back up your save and remove older versions and conflicting Long Sword movesets. On Windows extract `romfs` to `mods/MHGU_Rise_Longsword/`. On Android use Recomp's ZIP import. Equip a Long Sword and select Rise Style under Change Style/Hunter Arts at the Item Box. Press A for Switch Skills, X for shared settings and L/R to change pages. To uninstall, select a vanilla style, exit and remove the mod.
-
-### 验证范围 / Testing
-
-Windows 单人测试中，换区修复版在 Recomp 0.22.4 通过独眼黑狼鸟 III 和白疾风迅龙 IX 换区测试。随后在 0.22.2 测试了圆月混合绘制，确认怪物遮挡、边界变色及大居合反击后的六次追加。最终打包后未另测两个安装包，安卓和联机未测。
-
-In Windows single-player tests, the crash fix passed area changes in Deadeye III and Silverwind IX on Recomp 0.22.4. Subsequent tests of the new Harvest Moon visuals on 0.22.2 confirmed monster occlusion, the boundary colour change and six follow-up hits after an Iai Spirit Slash counter. The final ZIPs were not separately playtested. Android and multiplayer remain untested.
+**Testing**　Pre-release builds were tested together in Windows single-player on Recomp 0.22.2 with Forge 2.0.0, including hanging and Wirefall after heavy knockdowns. The final ZIPs, Android and multiplayer were not separately tested.
 
 [源码与构建 / Source and build](rise-v1/BUILD.md) · [GameBanana](https://gamebanana.com/mods/753541) · [早期演示 / Earlier gameplay](https://www.bilibili.com/video/BV11zCBzGEN6/)

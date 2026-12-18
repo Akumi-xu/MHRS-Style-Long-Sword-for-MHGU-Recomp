@@ -50,16 +50,22 @@ static void rise_field_audio_tick(void *actor);
 static void rise_field_audio_tick(void *actor){(void)actor;}
 #endif
 
+#include "std_skills.inc"
+#include "std_skill_tick.inc"
+typedef struct {void *collider;unsigned id,percent;} LsSkillScale;
+static LsSkillScale ls_skill_scale;
 static void world_wire_tick(void *actor,float delta)
 {
     if(world_wire.actor!=actor||(int16_t)u16(actor,HP)<=0){
         world_wire=(__typeof__(world_wire)){.actor=actor,.sample=sample_sequence};
+        ls_sk=(LsSkills){0};
         world_harvest.actor=0;
         rise_field_audio_tick(actor);
         return;
     }
     if(world_wire.sample==sample_sequence||!(delta>0 && delta<30))return;
     world_wire.sample=sample_sequence;
+    ls_skills_tick(actor,delta);
     if(world_harvest.actor==actor){
         world_harvest.frames-=delta;
         if(world_harvest.area!=byte(actor,AREA)||world_harvest.frames<=0)world_harvest.actor=0;
@@ -71,11 +77,13 @@ static void world_wire_tick(void *actor,float delta)
         world_harvest.gauge=word(actor,0x2780);
     }
     rise_field_audio_tick(actor);
-    const unsigned level=gu_native_mod_settings_v1(WORLD_SETTINGS_READ,WORLD_WIREBUG_WHISPERER,0);
-    const float ground_rate=level>=3&&byte(actor,0x2505)==0&&!(word(actor,AIR)&0x400)?1.2f:1.f;
+    extern unsigned ml_ls_common_hanging(void *);
+    if(world_scroll_menu_open() || ml_ls_common_hanging(actor))return;
+    const float wind=ls_wind_rate(&ls_sk);
+    const unsigned grounded=byte(actor,0x2505)==0 && !(word(actor,AIR)&0x400);
     for(unsigned i=0;i<WORLD_WIRE_COUNT;++i){
-        const float rate=level>=2&&(world_wire.wirefall_mask&(1u<<i))?1.25f:1.f;
-        float left=world_wire.remaining[i]-delta*ground_rate*rate;
+        const float rate=rise_wire_speed(grounded,world_wire.wirefall_mask&(1u<<i));
+        float left=world_wire.remaining[i]-delta*rate*wind;
         world_wire.remaining[i]=left>0?left:0;
     }
 }
@@ -107,7 +115,9 @@ static unsigned world_wire_consume(void *actor,unsigned count,float recast,unsig
 
 static unsigned world_wire_spend(void *actor,unsigned count,float recast)
 {
-    return world_wire_consume(actor,count,recast,0);
+    if(!world_wire_consume(actor,count,recast,0))return 0;
+    if(ls_sk.actor==actor)ls_wind_start(&ls_sk);
+    return 1;
 }
 
 static unsigned world_wire_hud(void)

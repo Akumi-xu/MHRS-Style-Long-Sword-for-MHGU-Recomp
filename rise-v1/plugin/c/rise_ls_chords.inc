@@ -1,6 +1,7 @@
 /* The gameplay pad is sampled before cJoyData is consumed by the hunter.
  * Delay a single X/A by the existing four-update chord grace, so the second
  * face can commit a scroll swap without first spending a Wirebug. */
+#include "../../shared-items/wire_rules.h"
 enum { LS_PAD_ZL=0x400, LS_JOY_ZL=0x200 };
 static unsigned rise_natural_cast_ready(void *actor);
 static unsigned rise_travel_start(void *actor,unsigned kind,float input_frame);
@@ -13,8 +14,8 @@ static unsigned world_silk_request(void *actor,unsigned blue,unsigned face,float
 static struct {
     void *actor;
     unsigned area, mode, previous, single, binding, request_drawn;
-    unsigned recovery_action, solo_zl;
-    float recovery_grace;
+    unsigned solo_zl;
+    struct RiseWireRequest recovery;
     float elapsed,frame;
 } rise_chord;
 
@@ -24,13 +25,12 @@ static unsigned rise_ls_wire_chords(void *actor,void *map,void *slot,unsigned ra
     unsigned area=actor?byte(actor,AREA):0;
     unsigned ready=mode&&actor&&(int16_t)u16(actor,HP)>0&&!world_scroll_menu_open()&&
         !(raw&SCROLL_PAD_MENU);
-    if(mode==1&&ml_ls_item_weapon_sample(0))raw|=LS_PAD_VIRTUAL_WEAPON;
     if(!ready||rise_chord.actor!=actor||rise_chord.area!=area||rise_chord.mode!=mode){
         rise_chord.actor=ready?actor:0;
         rise_chord.area=area;
         rise_chord.mode=mode;
         rise_chord.single=0;
-        rise_chord.recovery_grace=0.f;
+        rise_chord.recovery.remaining=0.f;
         rise_chord.solo_zl=0;
         rise_chord.previous=raw;
         rise_ls_blocked_faces=0;
@@ -43,32 +43,21 @@ static unsigned rise_ls_wire_chords(void *actor,void *map,void *slot,unsigned ra
     unsigned wire=(raw&LS_PAD_ZL)!=0;
     unsigned new_buttons=raw&~rise_chord.previous;
     if(!wire && new_buttons)rise_ls_blocked_faces|=travel_air_input(actor,new_buttons,raw);
-    const unsigned recover=wire&&(raw&SCROLL_PAD_B)&&(new_buttons&(LS_PAD_ZL|SCROLL_PAD_B));
+    const unsigned recover=rise_recovery_edge(raw,new_buttons,LS_PAD_ZL|SCROLL_PAD_B);
     unsigned claimed=0;
     if(u16(actor,STATE)==64){
         unsigned action=u16(actor,ACTION);
-        if(recover){
-            rise_chord.recovery_action=action;
-            rise_chord.recovery_grace=7.f;
-        }
-        if(rise_chord.recovery_grace>0.f &&
-           (action==rise_chord.recovery_action ||
-            (rise_chord.recovery_action==4 && action==119) ||
-            (rise_chord.recovery_action==5 && action==120))){
+        if(rise_request_ready(&rise_chord.recovery,action,recover,real(actor,0x1c))){
             rise_ls_blocked_faces|=raw&SCROLL_PAD_B;
             rise_chord.single=0;
             claimed=rise_travel_start(actor,3,real(actor,FRAME));
-            if(claimed)rise_chord.recovery_grace=0.f;
-            else{
-                float step=real(actor,0x1c);
-                rise_chord.recovery_grace-=step>0.f&&step<=6.f?step:1.f;
-            }
-        }else rise_chord.recovery_grace=0.f;
+            if(claimed)rise_chord.recovery.remaining=0.f;
+        }
     }else{
-        rise_chord.recovery_grace=0.f;
+        rise_chord.recovery.remaining=0.f;
         if(recover&&rise_ledge_wirefall_input(actor))rise_ls_blocked_faces|=SCROLL_PAD_B;
     }
-    const unsigned aim_key=mode==1?0x800u|LS_PAD_VIRTUAL_WEAPON:0x800u;
+    const unsigned aim_key=LS_PAD_ZR; /* sPad bit 31 belongs to the right stick. */
     /* GU can bind Target Camera to ZL. Defer its edge until we know that
        this press was a solo tap, while the mod continues to see raw ZL. */
     const unsigned zl_edge=new_buttons&LS_PAD_ZL;

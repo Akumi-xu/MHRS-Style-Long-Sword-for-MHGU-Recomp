@@ -86,14 +86,10 @@ static void shake_camera(void *cam){
     }
     float dt=real(a,0x1c);
     if(!(dt>0&&dt<=6))return;
-    unsigned setting=gu_native_mod_settings_v1(WORLD_SETTINGS_READ,WORLD_IMPACT_SHAKE,0);
-    if(!setting){*c=(StdPulse){0};*h=(StdPulse){0};return;}
-    float gain=setting==1?.55f:setting==3?1.35f:1.f;
     float v=shake_wave(c->age,c->life,c->hz,c->cubic);
     float y=c->y*v,b=h->y*shake_wave(h->age,h->life,h->hz,0);
     if(harvest_abs(b)>harvest_abs(y))y=b;
     float x=c->x*v+.24f*c->roll*shake_wave(c->age,c->rollLife,c->rollHz,0);
-    x*=gain;y*=gain;
     unsigned yaw=u16(cam,0x9e4);
     // GU magnitudes are tuned for the native view distance. No persistent tilt.
     float delta[3]={14*x*world_sin(yaw+16384),14*y,-14*x*world_sin(yaw)};

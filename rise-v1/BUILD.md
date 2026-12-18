@@ -1,3 +1,9 @@
+# v1.36.0-Recomp
+
+当前源码在 rise-v1。使用下方编译参数，另需本地生成的 shared-items/std_scroll_tiles.h（含寒气槽图集）和 plugin/c/std_silk_hands.h。旧版本打包脚本仅供历史参考。
+
+Use rise-v1 and the build flags below. Also supply locally generated shared-items/std_scroll_tiles.h with the Frostcraft atlas and plugin/c/std_silk_hands.h. Older packaging scripts are historical.
+
 # v1.34.0-Recomp 构建 / Build
 
 普通版使用 plugin、shared 和 shared-items。host 与根目录旧工具仅供历史版本参考。使用 Rust nightly、rust-src、ARM GNU Embedded 和 cargo-mhgu-forge。在下方输入目录准备本地生成的装备、音效、动作和特效头文件及 ls_common，包括 body_iai_keys.h、body_sacred_data.h、std_silk.h, std_silk_hands.h、aura_keys.h、veil_keys.h 和圆月数据。游戏资源与生成输入不随源码分发，单独克隆无法生成完整安装包。配合本版 romfs 使用，无需改启动器。

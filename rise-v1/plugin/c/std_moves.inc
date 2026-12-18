@@ -121,6 +121,7 @@ static void std_water(void *a,float f){
         sv.wire_start=1;
         log_event("std_web",sv.heading,word(sv.anchor,0),word(sv.anchor,4),word(sv.anchor,8));
     }
+    unsigned models[9]={0};
     for(unsigned i=0;i<9;i++){
         const float *key=silk_schedule[i];
         float age=f-key[0],life=key[1],peak=key[3];
@@ -133,12 +134,29 @@ static void std_water(void *a,float f){
         if(opacity<=0)continue;
         unsigned id=opacity>=.82f?58+i:77+i+(opacity<.25f?0:opacity<.54f?9:18);
         std_light_event(i,W_SERENE_WAIT,f,0);
-        std_show(a,id,sv.anchor,(short)sv.heading*.0000958738f,0,0,1);
+        models[i]=id;
     }
+#ifdef STD_ORBIT
+    /* The three stationary nets have identical poses at full brightness.
+       Use their combined mesh only then. Fade each on its own schedule. */
+    if(models[0]==58&&models[1]==59&&models[2]==60&&std_res[106]){
+        models[0]=106;models[1]=models[2]=0;
+    }
+#endif
+    for(unsigned i=0;i<9;i++)if(models[i])
+        std_show(a,models[i],sv.anchor,(short)sv.heading*.0000958738f,0,0,1);
     if(f<26||f>=180)return;
+    if(!std_fx_allowed(0x5924))return;
     float sn=world_sin(sv.heading),cs=world_sin(sv.heading+16384);
     for(unsigned j=0;j<3;j++){
-        unsigned time=(unsigned)(f-26)+j*15,rail=(time/43)&1;
+        unsigned time=(unsigned)(f-26);
+#ifdef STD_ORBIT
+        /* Hand off one shimmer at the invisible end of each pass. */
+        if(j!=(time/43)%3)continue;
+#else
+        time+=j*15;
+#endif
+        unsigned rail=(time/43)&1;
         float t=(time%43)/42.f;
         const float (*curve)[3]=moon_rails[j][rail];
         if(t<=.07f||t>=.93f)continue;
@@ -307,7 +325,7 @@ static void std_rim_point(unsigned i,float elapsed,float *p){
         lift=lift>10?10:lift< -10?-10:lift;
     }
     p[1]=s->height[20]+lift+88+42*settle*settle;
-#ifndef STD_FORGE_MOON
+#ifdef STD_LEGACY_ANIMATED_RIM
     unsigned angle=i*512;
     p[1]+=13*world_sin(angle*3+(unsigned)(elapsed*417))+
         5*world_sin(angle*5-(unsigned)(elapsed*262));
@@ -349,8 +367,8 @@ static void std_rim_prepare(void *a){
     }
     log_event("std_rim",sv.moon.serial,total,sv.moon.slots,128);
 }
-/* A single clock and ground sample for the contour and moving threads.
- * Cache only connected points actually requested during this emission. */
+/* Share terrain samples between moving strips. Once the simple outline
+ * settles, keep each completed strip in the current cast's moon.lines. */
 typedef struct { unsigned valid[4]; float point[128][3]; } StdRimFrame;
 static inline const float *std_rim_cached(StdRimFrame *frame,unsigned sector,float elapsed){
     unsigned i=sector&127, bit=1u<<(i&31);
@@ -362,10 +380,17 @@ static inline const float *std_rim_cached(StdRimFrame *frame,unsigned sector,flo
 }
 static void std_rim_emit(void *a,float elapsed,unsigned warning){
     static StdRimFrame cache;
-    for(unsigned k=0;k<4;k++)cache.valid[k]=0;
+    unsigned base=0x5980+(warning?12:0);
+    if(sv.moon.settled!=(1u<<sv.moon.slots)-1)
+        for(unsigned k=0;k<4;k++)cache.valid[k]=0;
     for(unsigned j=0;j<sv.moon.slots;j++){
+        if(!std_fx_allowed(base+j))break;
         unsigned begin=sv.moon.start[j],span=sv.moon.span[j];
         float (*line)[3]=sv.moon.lines[j];
+        if(sv.moon.settled&(1u<<j)){
+            stock_body_emit(a,base+j,line[8],0);
+            continue;
+        }
         for(unsigned v=0;v<=16;v++){
             unsigned u=span*v,whole=u>>4,sector=begin+whole;
             const float *p=std_rim_cached(&cache,sector,elapsed);
@@ -376,10 +401,13 @@ static void std_rim_emit(void *a,float elapsed,unsigned warning){
                 for(unsigned k=0;k<3;k++)line[v][k]=p[k]+(q[k]-p[k])*(u&15)/16.f;
             }
         }
-        // Both colours use GU scene depth. Forge draws the other field cues.
-        stock_body_emit(a,0x5980+(warning?12:0)+j,line[8],0);
+        // Both colours use GU scene depth. Keep its cost independent of the cast renderer.
+#ifndef STD_LEGACY_ANIMATED_RIM
+        if(elapsed>=200)sv.moon.settled|=1u<<j;
+#endif
+        stock_body_emit(a,base+j,line[8],0);
     }
-#ifndef STD_FORGE_MOON
+#ifdef STD_LEGACY_ANIMATED_RIM
     // Legacy GU strips retain their travelling highlights.
     for(unsigned j=0;j<4;j++){
         float age=elapsed-140;
@@ -488,7 +516,7 @@ static void std_special(void *a,const float *b,const float *cog,float f,unsigned
 #endif
     }else if(world.move==W_SILK&&cog){
         int right=src==W_SAKURA_DRAW||src==W_TEMPERED;
-        const float *hand=world_bone(a,right?12:8);
+        const float *hand=(right||src==W_KICK_DRAW||src==W_HARVEST)?world_bone(a,right?12:8):0;
         const float *h=hand?hand+12:cog+12;
         if(src==W_SAKURA_CUT){
             if(f<20||(f>=28&&f<49))std_blade(a,b,tier,1.22f,1,f<20?36:37,f);

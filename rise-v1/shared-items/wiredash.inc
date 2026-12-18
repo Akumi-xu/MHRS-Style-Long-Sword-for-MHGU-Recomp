@@ -100,7 +100,7 @@ static struct {
 #ifndef RISE_LS_ITEMS
     uint16_t air_turn_start, air_turn_target;
 #else
-    uint16_t wirefall_sword_yaw, wirefall_spirit_yaw;
+    uint16_t wirefall_sword_yaw, wirefall_weapon_yaw;
     bool wirefall_wait_stick;
 #endif
     bool evade, pending_swap, pivot_checked;
@@ -489,91 +489,8 @@ static void update_wirefall_recovery_clock(Word actor)
     FIELD(float, actor, PLAYER_MOTION_RATE) = wire_recovery_clock.applied_player;
 }
 
-static bool start_wirefall(Word actor, bool ground, bool front_hit);
-
-static bool try_wirefall(Word actor)
-{
-    if (FIELD(uint16_t, actor, ACTION_GROUP) != 64) return false;
-    unsigned action = FIELD(uint16_t, actor, ACTION_NO);
-    unsigned physics = FIELD(uint8_t, actor, PHYSICS_MODE);
-    bool ground = physics != 2;
-    bool front_hit = action == 2 || action == 4 || action == 119;
-    if (action == 4 || action == 5) {
-        if (ground) {
-            if (physics != 4 || FIELD(uint8_t, actor, DAMAGE_ACTION_PHASE) != 2 ||
-                FIELD(uint16_t, actor, MAIN_MOTION) != (front_hit ? 0x106 : 0x109)) return false;
-        } else {
-            if (hopper_grounded(actor)) return false;
-            /* Rise nodes 380/388 open at air-loop F0, after the launch.
-               GU also switches clips inside the same damage action. */
-            if (FIELD(uint8_t, actor, DAMAGE_ACTION_PHASE) != 1 ||
-                FIELD(uint16_t, actor, MAIN_MOTION) != (front_hit ? 0x10e : 0x114)) return false;
-        }
-#ifdef RISE_LS_ITEMS
-    } else if (action == 25) {
-        /* Arzuros's running hit selects GU's travelling knockdown. Its
-           launch is still MOT5, followed by the tumble and get-up carriers. */
-        unsigned motion = FIELD(uint16_t, actor, MAIN_MOTION);
-        unsigned phase = FIELD(uint8_t, actor, DAMAGE_ACTION_PHASE);
-        if (physics != 4 || !((phase == 2 && motion == 0x11c) ||
-                             (phase == 3 && motion == 0x11d))) return false;
-        front_hit = true;
-#endif
-    } else {
-        const struct WireRecoveryMotion *motion = wirefall_recovery_motion(actor);
-        if (!motion) return false;
-        float frame = FIELD(float, actor, MAIN_FRAME);
-        if (frame < motion->first_frame || frame >= motion->end_frame) return false;
-    }
-    return start_wirefall(actor, ground, front_hit);
-}
-
-static bool start_wirefall(Word actor, bool ground, bool front_hit)
-{
-#ifdef RISE_LS_ITEMS
-    unsigned bug = ml_ls_common_bug(actor) ? 0 : WIREBUG_COUNT;
-#else
-    unsigned bug = available_bug();
-#endif
-    static const unsigned clips[] = {WIREFALL_CAST_SLOT, WIREFALL_FLIGHT_SLOT, WIREFALL_LOOP_SLOT,
-        314, 315, 316, 317, 318};
-    if (bug >= WIREBUG_COUNT || !contains_motion_set(actor, clips, sizeof(clips) / sizeof(*clips))) return false;
-    /* With a neutral stick, escape away from the blow in both variants. */
-    uint16_t heading = input_heading(actor);
-#ifdef RISE_LS_ITEMS
-    wiredash.wirefall_wait_stick = FIELD(uint16_t, actor, STICK_MAGNITUDE) < 50;
-#endif
-    if (front_hit && FIELD(uint16_t, actor, STICK_MAGNITUDE) < 50) heading += 32768u;
-    stop_wirefall_recovery_clock(actor);
-    wiredash.gravity = FIELD(float, actor, GRAVITY);
-    request_action(actor, 16, SCROLL_ACTION);
-    if (!is_action(actor, 16, SCROLL_ACTION)) return false;
-    wiredash.actor = actor;
-    wiredash.airborne = true;
-    wiredash.ground_wirefall = ground;
-    wiredash.release_time = 0.f;
-    if (!dash_stage(actor, DASH_WIREFALL_CAST, WIREFALL_CAST_SLOT) || !dash_bound(actor)) {
-        wiredash.actor = 0;
-        return false;
-    }
-    call(0x2a2560, actor, 0, 0, 0);
-    face_heading(actor, heading);
-    /* Stand and air MOT 130 share their costs but have distinct start impulses. */
-    if (ground) hopper_impulse(actor, 1.f, 5.f, -.1f);
-    else hopper_impulse(actor, 5.f, 7.f, -.3f);
-    /* EscapeMutekiTimer type 1 is 24 frames in PlayerUserDataQuestCommon. */
-    typedef void (__attribute__((pcs("aapcs-vfp"))) *SetInvulnerability)(Word, Word, float);
-    ((SetInvulnerability)(uintptr_t)(base + 0x2a6760))(actor, 1, 24.f);
-    typedef void (__attribute__((pcs("aapcs-vfp"))) *Stamina)(Word, float);
-    ((Stamina)(uintptr_t)(base + 0x2a5ce4))(actor, -150.f);
-#ifdef RISE_LS_ITEMS
-    ml_ls_common_spend(actor, 960, 1);
-#else
-    book_session.remaining[bug] = book_session.duration[bug] = 960.f;
-#endif
-    forge_log(1, "[rise-cb] wirefall %s bug %u", ground ? "ground" : "air", bug);
-    return true;
-}
+#include "wire_rules.h"
+#include "wirefall_start.inc"
 
 static bool wire_landing_wire_window(Word actor)
 {
@@ -672,68 +589,7 @@ static bool wire_air_spirit_or_axe_pressed(unsigned pressed, unsigned held)
 #endif
 }
 
-static void update_wirefall_flight(Word actor, float frame, unsigned pressed, unsigned held)
-{
-    bool looping = wiredash.phase == DASH_WIREFALL_LOOP;
-    bool ground_loop = looping && wiredash.ground_wirefall;
-    bool grounded = hopper_grounded(actor);
-    wiredash.release_time += FIELD(float, actor, 0x1c);
-    if ((!ground_loop || !grounded) && dash_airborne(actor) &&
-        !weapon_commands_suppressed(actor) && !scroll_menu_open()) {
-        /* MOT 131 buffers both draws to F30, axe first. Stand MOT 55 checks
-           touchdown first, then sword and axe from F0. Air MOT 55 buffers axe F20–40. */
-        bool delay_axe = looping && !ground_loop;
-        if (wire_air_spirit_or_axe_pressed(pressed, held) && (!delay_axe || frame >= 20.f)) {
-            wiredash.follow |= WIRE_FOLLOW_AXE;
-#ifdef RISE_LS_ITEMS
-            wiredash.wirefall_spirit_yaw = input_heading(actor);
-#endif
-        }
-        if (pressed & PAD_X) {
-            wiredash.follow |= WIRE_FOLLOW_SWORD;
-#ifdef RISE_LS_ITEMS
-            wiredash.wirefall_sword_yaw = input_heading(actor);
-#endif
-        }
-        bool sword = (wiredash.follow & WIRE_FOLLOW_SWORD) && (looping || frame >= 30.f);
-        bool axe = (wiredash.follow & WIRE_FOLLOW_AXE) && frame >= (delay_axe ? 40.f : looping ? 0.f : 30.f);
-        unsigned action = 0;
-        if (ground_loop && sword) action = AIR_SWORD_SLASH;
-        else if (axe) action = AIR_SHEATHED_AXE_ACTION;
-        else if (sword) action = AIR_SWORD_SLASH;
-#ifdef RISE_LS_ITEMS
-        /* A buffered X and spirit draw can have different stick directions.
-           Prefer the live stick at dispatch, retaining the tap on release. */
-        bool attack_started = false;
-        if (action) {
-            bool spirit = action != AIR_SWORD_SLASH;
-            uint16_t yaw = spirit ? wiredash.wirefall_spirit_yaw : wiredash.wirefall_sword_yaw;
-            if (FIELD(uint16_t, actor, STICK_MAGNITUDE) >= 50) yaw = input_heading(actor);
-            uint16_t old = FIELD(uint16_t, actor, HEADING);
-            uint16_t target = FIELD(uint16_t, actor, ADVANCE_TARGET_HEADING);
-            face_heading(actor, yaw);
-            attack_started = ml_ls_common_jump(actor, spirit);
-            if (!attack_started) {
-                face_heading(actor, old);
-                FIELD(uint16_t, actor, ADVANCE_TARGET_HEADING) = target;
-            }
-        }
-#else
-        bool attack_started = action && start_air_follow_from(actor, action, false, true);
-#endif
-        if (attack_started) {
-            wiredash.actor = 0;
-            return;
-        }
-    }
-    if (grounded) {
-        /* Ground 1077/1079 and air 1069/1073 count from the start of MOT 131. */
-        float heavy_after = wiredash.ground_wirefall ? 70.f : 80.f;
-        wire_touchdown(actor, wiredash.release_time >= heavy_after - .001f ? TOUCH_LARGE : TOUCH_MIDDLE);
-    } else if (!looping && frame >= 87.f) {
-        dash_stage_blended(actor, DASH_WIREFALL_LOOP, WIREFALL_LOOP_SLOT, wiredash.ground_wirefall ? 10 : 0);
-    }
-}
+#include "wirefall_flight.inc"
 
 static void leave_wire_landing(Word actor, bool moving, bool sprint)
 {
@@ -973,19 +829,7 @@ static void update_wiredash(Word actor)
     if (wiredash.phase == DASH_CAST || wiredash.phase == DASH_PULL || wiredash.phase == DASH_FALL)
         wiredash.camera_age += step;
     if (wiredash.phase == DASH_WIREFALL_CAST) {
-#ifdef RISE_LS_ITEMS
-        /* ZL+B is read before GU updates the hunter's stick. Catch a
-           simultaneous tilt without reopening steering throughout MOT130. */
-        if (wiredash.wirefall_wait_stick && frame <= 2.f &&
-            FIELD(uint16_t, actor, STICK_MAGNITUDE) >= 50) {
-            wiredash.wirefall_wait_stick = false;
-            uint16_t yaw = input_heading(actor);
-            face_heading(actor, yaw);
-            float speed = wire_length(FIELD(float, actor, VELOCITY), 0.f, FIELD(float, actor, VELOCITY + 8));
-            FIELD(float, actor, VELOCITY) = hopper_sine(yaw) * speed;
-            FIELD(float, actor, VELOCITY + 8) = hopper_sine(yaw + 16384u) * speed;
-        }
-#endif
+        wirefall_cast_steer(actor, frame);
         /* MOT 130 has no command or landing transitions before completion. */
         if (frame >= 29.f && dash_stage_blended(actor, DASH_WIREFALL_FLIGHT, WIREFALL_FLIGHT_SLOT,
                 wiredash.ground_wirefall ? 10 : 0))
