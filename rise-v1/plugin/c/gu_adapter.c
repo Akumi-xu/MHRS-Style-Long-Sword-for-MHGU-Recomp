@@ -735,6 +735,13 @@ static struct {u32 object,owner,active,pose[12],previous,joint,kind,cache;} atta
  * in wrist-local space, so turning in the air cannot leave the blade behind. */
 static struct { void *owner; unsigned area; float pose[8]; } toe_grip;
 #endif
+#if ML_WORLD_STYLE_ENHANCED
+#include "rise_side_grip.inc"
+static unsigned rise_moving_sheathe_bound(void *actor);
+unsigned ml_ls_stow_bound(u32 actor){
+    return rise_moving_sheathe_bound((void *)(uptr)actor);
+}
+#endif
 static unsigned attachment_pose(void *a,u32 role,float *out,u32 *joint,u32 *closed)
 {
     u32 motion=u16(a,MOTION);float frame=real(a,FRAME);
@@ -755,7 +762,12 @@ static unsigned attachment_pose(void *a,u32 role,float *out,u32 *joint,u32 *clos
     unsigned body_motion=*(const uint16_t *)((uptr)a+MOTION);
     const MLAttachmentClip *link=rise_link_attachment(ml_ls_motion_source_slot((u32)(uptr)a,body_motion));
     const MLAttachmentClip *grip=silk?silk:link?link:rise_gait_attachment(a,motion);
-    if(grip){
+    /* The native socket changes from hand to back at F44. Use the
+       right-hand grip and the corrected arm throughout the approach. */
+    const unsigned side_stow=role==9 && frame<44.f && rise_moving_sheathe_bound(a);
+    if(side_stow){
+        x=side_grip[n];y=side_grip[n+1];selected=2;*closed=0;
+    }else if(grip){
         if(role!=9)return 0;
         selected=(grip==link || (silk && std_left_grip(grip->slot)))?1:2;*closed=0;
         if(silk&&rise_sakura_motion(motion)){
@@ -873,7 +885,7 @@ static unsigned attachment_pose(void *a,u32 role,float *out,u32 *joint,u32 *clos
     if(!(len>0.00001f))return 0;
     for(u32 i=4;i<8;++i)out[i]/=len;
 #if ML_WORLD_STYLE_ENHANCED
-    if(role==9&&silk){
+    if(role==9&&silk&&!side_stow){
         if(silk->slot==w_clip(W_KICK_LEAP)->slot||silk->slot==w_clip(W_KICK_FALL)->slot){
             toe_grip.owner=a;toe_grip.area=byte(a,AREA);
             for(unsigned i=0;i<8;++i)toe_grip.pose[i]=out[i];
@@ -893,6 +905,17 @@ static unsigned attachment_pose(void *a,u32 role,float *out,u32 *joint,u32 *clos
     }
 #endif
     out[8]=out[9]=out[10]=1;out[11]=0;*joint=selected==1?8:12;
+#if ML_WORLD_STYLE_ENHANCED
+    if(side_stow&&frame>36.f){
+        void *scabbard=(void *)(uptr)word(a,0x23a4);
+        if(scabbard&&word(scabbard,0x30)==(u32)(uptr)a&&word(scabbard,0x13cc)==2){
+            float t=(frame-36.f)/8.f;
+            t=t*t*(3.f-2.f*t);
+            for(unsigned i=0;i<3;++i)
+                out[8+i]+=t*(real(scabbard,0x60+4*i)-1.f);
+        }
+    }
+#endif
     return 1;
 }
 /* During 312 the authored hand selector disappears at frame 34. Preserve
@@ -907,25 +930,70 @@ static struct {void *owner;unsigned epoch,model;float pose[12];} back_rest;
 static struct {
     void *actor, *model;
     unsigned area;
-    float scale[3];
-} rise_folded_scale[2];
+    float pose[12];
+} rise_folded_pose[2];
 
-static unsigned rise_folded_gait_scale(void *actor, void *model, unsigned part,
-                                      unsigned motion, unsigned joint, float *scale)
+
+static unsigned rise_folded_gait_pose(void *actor, void *model, unsigned part,
+                                      unsigned motion, unsigned joint, float *pose)
 {
     if((byte(actor,DRAWN)&1)||joint!=2)return 0;
     const unsigned area=byte(actor,AREA);
-    typeof(rise_folded_scale[0]) *rest=rise_folded_scale+part;
+    typeof(rise_folded_pose[0]) *rest=rise_folded_pose+part;
     if((motion>>8)!=5&&word(model,0x13d4)==2){
         rest->actor=actor;
         rest->model=model;
         rest->area=area;
-        for(unsigned i=0;i<3;++i)rest->scale[i]=real(model,0x60+4*i);
+        for(unsigned i=0;i<12;++i)rest->pose[i]=real(model,0x40+4*i);
         return 0;
     }
-    if(rest->actor!=actor||rest->model!=model||rest->area!=area||
-       !ml_ls_sheathed_gait((u32)(uptr)actor,motion))return 0;
-    for(unsigned i=0;i<3;++i)scale[i]=rest->scale[i];
+    const unsigned moving=rise_moving_sheathe_bound(actor);
+    const float frame=real(actor,FRAME);
+    if(moving){
+        if(!(frame>=10.f) || (!part && frame<44.f))return 0;
+    }else if(!ml_ls_sheathed_gait((u32)(uptr)actor,motion))return 0;
+    if(rest->actor==actor&&rest->model==model&&rest->area==area){
+        for(unsigned i=0;i<12;++i)pose[i]=rest->pose[i];
+    }else{
+        if(word(model,0x13d4)!=2)return 0;
+        for(unsigned i=0;i<12;++i)pose[i]=real(model,0x40+4*i);
+    }
+    /* Joint 2 pitches with the spine. Its long diagonal mount raises
+       the guard well above joint 4. Slide along the scabbard, preserving
+       the native orientation and distance from the back. */
+    typedef const float *(*Socket)(void *,u32);
+    Socket socket=(Socket)(*(uptr **)actor)[0x54/4];
+    const float *p=socket(actor,2),*head=socket(actor,4);
+    if(!p||!head)return 1;
+    float x=pose[4],y=pose[5],z=pose[6],w=pose[7];
+    float axis[3]={2.f*(x*z+w*y),2.f*(y*z-w*x),1.f-2.f*(x*x+y*y)};
+    float down=-(p[1]*axis[0]+p[5]*axis[1]+p[9]*axis[2]);
+    float guard=p[13]-head[13]+p[1]*pose[0]+p[5]*pose[1]+p[9]*pose[2];
+    /* Upright joint 4 is about 35 units above joint 2. Allow for
+       idle sway and limit travel so the tip stays clear at full lean. */
+    float excess=guard-(pose[1]-33.f);
+    if((!moving||frame>46.f) && excess>0.f && excess<90.f && down>.32f && down<1.1f){
+        float slide=excess/down;
+        if(slide>36.f)slide=36.f;
+        for(unsigned i=0;i<3;++i)pose[i]+=slide*axis[i];
+    }
+    if(moving && frame<60.f){
+        /* Bring the mouth to the flank BEFORE the hand arrives. Both
+           objects use the same transform until the gait blend. */
+        float t=frame<32.f?(frame-10.f)/22.f:frame<=46.f?1.f:(60.f-frame)/14.f;
+        t=t*t*(3.f-2.f*t);
+        for(unsigned i=0;i<3;++i)pose[i]+=t*(side_mouth[i]-pose[i]);
+        float dot=0.f,n=0.f;
+        for(unsigned i=0;i<4;++i)dot+=pose[i+4]*side_mouth[i+3];
+        for(unsigned i=0;i<4;++i){
+            float v=pose[i+4]*(1.f-t)+side_mouth[i+3]*(dot<0.f?-t:t);
+            pose[i+4]=v;n+=v*v;
+        }
+        if(n>.001f){
+            float inv=1.f/att_sqrt(n);
+            for(unsigned i=4;i<8;++i)pose[i]*=inv;
+        }
+    }
     return 1;
 }
 #endif
@@ -1497,9 +1565,7 @@ static u32 preview_placement(void *object,u32 owner,u32 role,u32 flags)
 #if ML_WORLD_STYLE_ENHANCED
     if(folded_sheath){
         joint=word(object,0x13cc);
-        if(!rise_folded_gait_scale(a,object,1,u16(a,MOTION),joint,pose+8))return result;
-        for(unsigned i=0;i<8;++i)pose[i]=real(object,0x40+4*i);
-        pose[11]=real(object,0x6c);
+        if(!rise_folded_gait_pose(a,object,1,u16(a,MOTION),joint,pose))return result;
         kind=word(object,0x13d4);
         goto apply_pose;
     }
@@ -1584,9 +1650,9 @@ static u32 preview_placement(void *object,u32 owner,u32 role,u32 flags)
                 joint=2;kind=2;apply=1;
             }
         }
-        float folded_scale[3];
-        const unsigned preserve_scale=rise_folded_gait_scale(a,object,ix,raw_motion,joint,folded_scale);
-        if(!apply&&!carried&&!preserve_scale)return result;
+        float folded_pose[12];
+        const unsigned preserve_rest=rise_folded_gait_pose(a,object,ix,raw_motion,joint,folded_pose);
+        if(!apply&&!carried&&!preserve_rest)return result;
         if(!paired&&role==9&&(carried||closed)){
             if(sheath&&word(sheath,0x30)==owner){
                 for(unsigned i=8;i<=10;++i)pose[i]=real(sheath,0x40+4*i);
@@ -1594,7 +1660,7 @@ static u32 preview_placement(void *object,u32 owner,u32 role,u32 flags)
                     for(unsigned i=0;i<8;++i)pose[i]=real(sheath,0x40+4*i);
                     joint=2;kind=2;
                 }
-            }else if(!apply&&!preserve_scale)return result;
+            }else if(!apply&&!preserve_rest)return result;
         }
         if(role==9&&iai_entry&&(authored||(sakura_end&&carried))){
             float t=(real(a,FRAME)-(sakura_end?RISE_SAKURA_SHEATH:0.f))/
@@ -1607,7 +1673,7 @@ static u32 preview_placement(void *object,u32 owner,u32 role,u32 flags)
                 }
             }
         }
-        if(preserve_scale)for(unsigned i=0;i<3;++i)pose[8+i]=folded_scale[i];
+        if(preserve_rest)for(unsigned i=0;i<12;++i)pose[i]=folded_pose[i];
     }
 #else
     if(!authored)return result;
@@ -1733,7 +1799,6 @@ static MLObservation observe(void *a,unsigned direction)
 #if ML_WORLD_STYLE_ENHANCED
 static unsigned rise_step_kind(void *actor);
 static const struct LsEvadeStep *rise_evade_step(void *actor,unsigned *direction);
-static unsigned rise_moving_sheathe_bound(void *actor);
 static unsigned rise_ledge_air(void *actor);
 static unsigned rise_ledge_landing(void *actor);
 static void rise_ledge_update(void *actor);
@@ -2006,7 +2071,14 @@ static uptr __attribute__((pcs("aapcs-vfp"))) layer_hook(void *a,u32 layer,u32 m
         if((motion==5003||motion==5009||motion==5000+WORLD_RISE_SHEATHE_SLOT)&&local_guild(a)&&
            rise_normal_sheathe(a,0x500+motion-5000))speed=WORLD_RISE_QUICK_SHEATHE_3;
         if(local_guild(a))ml_ls_common_motion(a,&motion,&flags,&blend,&start,&speed);
+        const unsigned standing_stow=motion==5003&&local_guild(a)&&
+            u16(a,STATE)==1&&u16(a,ACTION)==2;
         motion=rise_ground_motion(a,rise_field_motion(a,motion,start));
+        /* Blend the standing Y entry without changing its playback clock. */
+        if(standing_stow&&motion==5000+LS_FIELD_SHEATHE&&from!=0x500+LS_FIELD_SHEATHE){
+            flags=(flags|0x81u)&~4u;
+            if(blend<8.f)blend=8.f;
+        }
         if(rise_air_spirit_field_motion(0x500+motion-5000)&&
            from!=0x500+motion-5000&&local_guild(a)&&
            (u16(a,ACTION)==76||(u16(a,ACTION)==42&&rise_travel_attack_owned(a)))){

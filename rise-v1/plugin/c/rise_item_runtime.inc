@@ -386,13 +386,19 @@ unsigned ml_ls_finish_moving_sheathe(Word actor,unsigned action)
     if(!ls_native_sheathe_finish)return 0;
     /* f_4cdb38 uses this finish for action 1:3, including its reset of
      * the command table and the weapon-off state. */
+    /* Sample before the native finish replaces the outgoing root cursor. */
+    bool carry_stow=(action==FIELD_RUN_ACTION || action==FIELD_DASH_ACTION) &&
+        capture_field_gait_step(actor,64.f,1.f);
     ls_native_sheathe_finish(actor,0,4,0,0);
     if(is_action(actor,1,0)&&action){
         float start=action==FIELD_DASH_ACTION?26.f:action==FIELD_RUN_ACTION?48.f:0.f;
         unsigned blend=action==FIELD_DASH_ACTION?20:action==FIELD_RUN_ACTION?16:10;
         enter_field_gait(actor,action,start,blend);
         if(field_gait.entering==actor && (action==FIELD_RUN_ACTION || action==FIELD_DASH_ACTION))
+        {
             field_gait.sheathe_entry=true;
+            if(carry_stow)field_gait.carry_step_actor=actor;
+        }
     }
     return !is_action(actor,1,3);
 }

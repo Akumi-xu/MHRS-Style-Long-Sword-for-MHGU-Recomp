@@ -5,7 +5,10 @@ static unsigned rise_blade_model(void *actor,void *model,float frame)
     unsigned packed=*(const uint16_t *)((uptr)actor+MOTION);
     if(packed<0x500||packed>=0x600||!(frame>=0&&frame<10000))return 0;
     unsigned body=packed-0x500,target=0,frames=0;
-    if(rise_carry_closed(actor,packed)&&
+    /* The moving stow uses aliases 0/8/10. Their native blade tracks
+       disagree. Follow the actual hand-to-back socket change instead. */
+    if(rise_moving_sheathe_bound(actor))target=word(model,0x13cc)!=2;
+    else if(rise_carry_closed(actor,packed)&&
         (body!=w_clip(W_SAKURA_END)->slot||frame>=RISE_SAKURA_SEATED))target=0;
     else switch(body){
 #define RISE_BLADE(slot,bank,mid,weapon,count) case slot: target=weapon; frames=count; break;

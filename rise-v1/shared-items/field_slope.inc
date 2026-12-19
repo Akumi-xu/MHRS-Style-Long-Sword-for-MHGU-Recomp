@@ -282,6 +282,28 @@ static Word evaluate_field_root(Word actor, Word b, Word c, Word d)
 {
 #ifdef RISE_LS_ITEMS
     extern float ml_ls_sacred_evade_scale(Word actor);
+    extern unsigned ml_ls_stow_bound(Word actor);
+    /* A fresh moving Y bind has no preceding root sample. Feed only the
+       horizontal first stride to GU, keeping terrain and collision native. */
+    static Word stow_first;
+    float stow_frame=FIELD(float,actor,FIELD_DRAW_FRAME);
+    if(stow_first==actor && stow_frame!=0.f)stow_first=0;
+    if(stow_frame==0.f && stow_first!=actor && is_action(actor,1,3) &&
+       !FIELD(uint8_t,actor,PHYSICS_MODE) && FIELD(uint16_t,actor,STICK_MAGNITUDE)>=50 &&
+       combat_active(actor) && ml_ls_stow_bound(actor)){
+        Word cursor=FIELD(Word,actor,FIELD_ROOT_CURSOR);
+        float dt=FIELD(float,actor,0x1c);
+        if(cursor && sample_field_track && FIELD(uint8_t,cursor,0)==3 &&
+           FIELD(uint8_t,cursor,1)==4 && dt>0.f && dt<=2.f){
+            struct FieldTrackValue first=field_sample_track(cursor,0.f);
+            struct FieldTrackValue step=field_sample_track(cursor,dt);
+            for(unsigned i=0;i<3;i+=2)
+                FIELD(float,actor,FIELD_PREVIOUS_ROOT+4*i)=first.axes[i]-.75f*(step.axes[i]-first.axes[i]);
+            stow_first=actor;
+            if(FIELD(Word,actor,0x4bc)&1u)return apply_starting_root(actor,b,c,d);
+            return original_field_root(actor,b,c,d);
+        }
+    }
     if (sample_field_track && FIELD(Word, actor, FIELD_ROOT_CURSOR) &&
         !FIELD(uint8_t, actor, PHYSICS_MODE) && combat_active(actor)) {
         float rate = ml_ls_sacred_evade_scale(actor);

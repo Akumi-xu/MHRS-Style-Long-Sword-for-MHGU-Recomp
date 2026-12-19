@@ -2,28 +2,30 @@
 >
 > My friend [CDD0321](https://github.com/CDD0321/MHGU-WORLD-STYLE-LONG-SWORD) has taken over development of the World-Style Long Sword.
 
-# 崛起风格太刀 / Rise-Style Long Sword v1.36.0-Recomp
+# 崛起风格太刀 / Rise-Style Long Sword v1.37.0-Recomp
 
-[完整版 / Full](https://github.com/Akumi-xu/MHRS-Style-Long-Sword-for-MHGU-Recomp/releases/download/v1.36.0-Recomp/MHRS-Style-Long-Sword-v1.36.0-Recomp-Full.zip) · [裁剪版 / ARC Trimmed](https://github.com/Akumi-xu/MHRS-Style-Long-Sword-for-MHGU-Recomp/releases/download/v1.36.0-Recomp/MHRS-Style-Long-Sword-v1.36.0-Recomp-ARC-Trimmed.zip) · [发布页 / Release](https://github.com/Akumi-xu/MHRS-Style-Long-Sword-for-MHGU-Recomp/releases/tag/v1.36.0-Recomp)
+[完整版 / Full](https://github.com/Akumi-xu/MHRS-Style-Long-Sword-for-MHGU-Recomp/releases/download/v1.37.0-Recomp/MHRS-Style-Long-Sword-v1.37.0-Recomp-Full.zip) · [裁剪版 / ARC Trimmed](https://github.com/Akumi-xu/MHRS-Style-Long-Sword-for-MHGU-Recomp/releases/download/v1.37.0-Recomp/MHRS-Style-Long-Sword-v1.37.0-Recomp-ARC-Trimmed.zip) · [发布页 / Release](https://github.com/Akumi-xu/MHRS-Style-Long-Sword-for-MHGU-Recomp/releases/tag/v1.37.0-Recomp)
 
 ## 中文
 
-- 新增太刀技能菜单。纳刀术、神威蓄力回避距离、寒气炼成、风绕、蓄力大师五选三。特殊纳刀与神威居合可分别调速，共用一个名额。开启寒气炼成后，练气槽右侧显示六花冰纹槽。
-- 翔虫使 Lv3 常驻。修复按住 ZL 下拉右摇杆时误触疾翔和拔刀。悬停时暂停虫槽回复，按键提示可关闭。
+- **1.37** 移动收刀时，右手带刀从背后侧面入鞘，减少刀柄和刀鞘上抬。修复起手停步和接跑步、冲刺时的短暂后退，改善原地收刀过渡。
+- 太刀技能菜单可选纳刀术、神威蓄力回避距离、寒气炼成、风绕、蓄力大师五选三。特殊纳刀与神威居合可分别调速，共用一个名额。开启寒气炼成后，练气槽右侧显示六花冰纹槽。
+- 翔虫使 Lv3 常驻。按住 ZL 下拉右摇杆不会误触疾翔和拔刀。悬停时暂停虫槽回复，按键提示可关闭。
 - 圆月改用精简的 GU 特效，移除跟随刃色变化的旧刀光，改善移动收刀过渡。震屏和特效固定为标准强度。
 
 **安装与更新**　MHGU 1.4.0，支持 Forge 的 Recomp。只装一版。裁剪版需要运行时 ARC 合并，不确定时选完整版。安卓使用非 morerokk 版本时请选完整版。退出游戏，备份存档，将旧版及冲突的同武器动作 MOD 移出 mods。Windows 解压后应有 `mods/MHGU_Rise_Longsword/romfs/nativeNX/`。安卓可使用 Recomp 的 ZIP 导入。装备对应武器，在装备箱「更改风格・狩技」选择崛起风格，按 A 配置替换技，在书页按 X 进入设置。卸载前先切回原版风格，退出游戏后移除 MOD。
 
-**验证范围**　Windows Recomp 0.22.2、Forge 2.0.0 单人副本，两款 MOD 共装测试了悬停和大击飞受身。沿用发布前候选的实测结果，最终安装包未另测。安卓和联机未测。
+**验证范围**　Windows Recomp 0.22.2、Forge 2.0.0 单人副本，测试了移动收刀接慢跑、冲刺和停步。沿用发布前候选的实测结果，最终安装包未另测。安卓和联机未测。
 
 ## English
 
+- **1.37** The right hand now guides the blade into the scabbard at the side of the back, reducing upward movement of the hilt and scabbard. Fixed a brief pause at the start and a backward step when resuming a run or sprint. Smoothed the standing sheathe transition.
 - Choose three of Quick Sheathe, Sacred Sheathe Evade Extender, Frostcraft, Wind Mantle and Charge Master. Special and Sacred Sheathe speeds can be set independently in one slot. Frostcraft adds an ice gauge to the right of the Spirit Gauge.
 - Wirebug Whisperer Lv3 is always active. Holding ZL and moving the right stick down no longer triggers a Wiredash or draw attack. Hanging pauses Wirebug recovery. Button hints are optional.
 - Harvest Moon uses lighter GU effects. Removed old aura-dependent slash trails and smoothed moving sheath transitions. Hit shake and effects use standard intensity.
 
 **Installation and updates**　Use MHGU 1.4.0 with Forge-enabled Recomp. Install one edition. ARC Trimmed requires runtime ARC merging. Choose Full if unsure. On Android, use Full unless running morerokk/MHGURecomp. Close the game, back up your save and move older versions and conflicting movesets outside mods. On Windows extract to `mods/MHGU_Rise_Longsword/` so it contains romfs/nativeNX. On Android use ZIP import where available. Equip the weapon, select Rise Style under Change Style/Arts at the Item Box, press A for Switch Skills and X on either scroll for settings. To uninstall, switch to a stock style, close the game and remove the mod.
 
-**Testing**　Pre-release builds were tested together in Windows single-player on Recomp 0.22.2 with Forge 2.0.0, including hanging and Wirefall after heavy knockdowns. The final ZIPs, Android and multiplayer were not separately tested.
+**Testing**　Moving sheathe transitions into running, sprinting and stopping were tested on a candidate build in Windows single-player on Recomp 0.22.2 with Forge 2.0.0. The final ZIPs, Android and multiplayer were not separately tested.
 
 [源码与构建 / Source and build](rise-v1/BUILD.md) · [GameBanana](https://gamebanana.com/mods/753541) · [早期演示 / Earlier gameplay](https://www.bilibili.com/video/BV11zCBzGEN6/)

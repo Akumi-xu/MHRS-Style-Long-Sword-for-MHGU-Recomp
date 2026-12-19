@@ -140,10 +140,42 @@ void ml_ls_iai_idle_commit(Word actor)
     }
 }
 
+#include "rise_side_arm.inc"
+extern unsigned ml_ls_stow_bound(Word actor);
+
+/* The track sampler is shared. Filter by local player's cache address,
+ * function-to-record mapping and resolved MOT9 before replacing a rotation. */
+static void side_arm_sample(struct FieldTrackCursor *cursor,float frame,
+                            struct FieldTrackValue *pose)
+{
+    Word a=ls_item_actor;
+    if(!a || !(frame>22.f && frame<60.f) || !is_action(a,1,3))return;
+    Word cache=FIELD(Word,a,FIELD_SKELETON_CACHE);
+    Word offset=(Word)(uintptr_t)cursor-cache;
+    if(!cache||offset>=EVADE_STEP_JOINTS*FIELD_JOINT_CACHE_SIZE||
+       offset%FIELD_JOINT_CACHE_SIZE||FIELD(Word,a,FIELD_SKELETON_JOINTS)!=EVADE_STEP_JOINTS)return;
+    Word map=FIELD(Word,a,0x498);
+    if(!map)return;
+    unsigned index=offset/FIELD_JOINT_CACHE_SIZE;
+    for(unsigned j=0;j<3;++j){
+        if(FIELD(uint8_t,map,10+j)!=index)continue;
+        if(!ml_ls_stow_bound(a))return;
+        unsigned f=(unsigned)frame-22;
+        struct FieldTrackValue first,second;
+        for(unsigned i=0;i<4;++i){
+            first.axes[i]=side_arm[f][j][i];
+            second.axes[i]=side_arm[f+1][j][i];
+        }
+        *pose=field_blend_track(first,second,frame-(float)(f+22),true,false);
+        return;
+    }
+}
+
 static struct FieldTrackValue __attribute__((pcs("aapcs-vfp"))) ls_step_track(
     struct FieldTrackCursor *cursor,float frame)
 {
     struct FieldTrackValue pose=native_step_track(cursor,frame);
+    side_arm_sample(cursor,frame,&pose);
     Word actor=evade_step_pose.actor;
     if(!actor)return pose;
     Word cache=FIELD(Word,actor,FIELD_SKELETON_CACHE);
