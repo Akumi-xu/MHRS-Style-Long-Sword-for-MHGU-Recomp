@@ -947,6 +947,15 @@ static unsigned rise_folded_gait_pose(void *actor, void *model, unsigned part,
         for(unsigned i=0;i<12;++i)rest->pose[i]=real(model,0x40+4*i);
         return 0;
     }
+    /* Sakura uses the private MOT109 tail. GU can leave a generic
+     * placement on joint 2 here. Role 25 blades and covers have distinct
+     * folded offsets, so restore each model's own native rest, not its mate. */
+    if(motion==0x500+w_clip(W_SAKURA_END)->slot &&
+       real(actor,FRAME)>=RISE_SAKURA_SHEATH){
+        if(rest->actor!=actor||rest->model!=model||rest->area!=area)return 0;
+        for(unsigned i=0;i<12;++i)pose[i]=rest->pose[i];
+        return 1;
+    }
     const unsigned moving=rise_moving_sheathe_bound(actor);
     const float frame=real(actor,FRAME);
     if(moving){

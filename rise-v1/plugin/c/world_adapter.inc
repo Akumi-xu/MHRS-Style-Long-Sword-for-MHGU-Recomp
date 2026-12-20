@@ -295,11 +295,17 @@ static unsigned world_rise_damage_rate,world_impact_armor_depth;
 /* LongSword.motfsm2.43: ActStatus tags 60A1358B and 3B6D77F0.
  * DamageReduce is independent: uncharged MOT170 has only light resistance. */
 enum RiseResistance { RISE_NORMAL, RISE_LIGHT, RISE_HEAVY };
+#include "rise_armor.inc"
 static enum RiseResistance rise_resistance(unsigned move, unsigned source,
                                           float frame, unsigned success, unsigned charge)
 {
     if(!(frame>=0))return RISE_NORMAL;
     switch(move){
+    case W_SILK:
+        return rise_silk_resistance(source,frame,success);
+    case W_SCROLL_SWAP:
+        return source>=W_SWAP_DRAWN && source<=W_SWAP_SPIRIT_START ? RISE_LIGHT : RISE_NORMAL;
+    case W_DRAW_DOUBLE: /* MOT125 retains light resistance after its F0..19 timer. */
     case W_SHEATHE: case W_SMALL: case W_BIG:
         return RISE_LIGHT;
     case W_FORESIGHT:
@@ -313,6 +319,9 @@ static enum RiseResistance rise_resistance(unsigned move, unsigned source,
             return RISE_HEAVY;
         case W_SACRED_RELEASE:
             return charge ? RISE_HEAVY : RISE_LIGHT;
+        case W_SACRED_UPPER_FROM_RELEASE: case W_SACRED_THRUST_FROM_MANUAL:
+        case W_SACRED_UPPER_FROM_AUTO: case W_SACRED_SPIRIT_TWO_FROM_AUTO:
+        case W_SACRED_DIVIDING_LINK:
         case W_SACRED_CLOSE: case W_SACRED_CHARGE: case W_SACRED_CHARGE_LOOP:
             return RISE_LIGHT;
         default:
@@ -329,22 +338,17 @@ static unsigned rise_sacred_reduction(unsigned source, float frame)
     if(source==W_SACRED_RELEASE)return 30;
     return source==W_SACRED_FINISH || source==W_SACRED_FINAL ? 50 : 0;
 }
-static unsigned world_super_depth;
+static unsigned world_super_depth,world_armor_expired;
 static u32 (*world_original_flinch_resist)(void *);
 static u32 world_flinch_resist(void *a)
 {
     /* GU 2ee508 asks this predicate only for its native light reactions.
      * Retain its subsequent KO, status and heavy-reaction decisions. */
     if(world_super_depth && a==(void *)(uptr)world.actor)return 1;
-    /* GU refreshes its timed attack resistance on the rising slash.
-     * Ignore that timer only for the thrust -> link -> uppercut route.
-     * Let the native predicate evaluate buffs and all other resistance. */
-    if(a==(void *)(uptr)world.actor&&world.epoch==byte(a,AREA)&&
-       u16(a,STATE)==16&&local_guild(a)&&real(a,0x2830)>0&&
-       ((world.move==W_SILK&&world.source==W_TEMPERED_THRUST_UPPER)||
-        (!world.move&&u16(a,ACTION)==25&&u16(a,MOTION)==0x56b&&
-         world_thrust_route.actor==a&&world_thrust_route.area==byte(a,AREA)&&
-         world_thrust_route.bind==bind_generation&&world_thrust_route.source==W_TEMPERED_THRUST_UPPER))){
+    /* GU's own attack timer can outlive the Rise child (e.g. MOT105).
+     * Mask only this timer during the local light-reaction query, never
+     * at idle, on untracked actions or while checking another hunter. */
+    if(world_armor_expired && a==(void *)(uptr)world.actor && real(a,0x2830)>0){
         unsigned saved=word(a,0x2830);
         put(a,0x2830,0);
         u32 result=world_original_flinch_resist(a);
@@ -461,12 +465,10 @@ static u32 world_damage(void *a)
 #endif
     }
 #if ML_WORLD_STYLE_ENHANCED
-    /* Only native ground thrusts resist light reactions. The rising slash
-     * uses motion 0x56b, even when entered from the same loop. */
+    enum RiseNativeArmor native_armor=ARMOR_UNMAPPED;
     if(eligible&&!world.move&&u16(a,STATE)==16){
-        unsigned action=u16(a,ACTION),motion=u16(a,MOTION);
-        if((action==4&&motion==0x569)||(action==22&&(motion==0x569||motion==0x570)))
-            super=1;
+        native_armor=rise_native_armor(a);
+        super=native_armor==ARMOR_ACTIVE;
     }
     if(eligible&&world_helm_airborne(a)){
         /* Use the native damage packet, but keep the airborne attack on hit. */
@@ -487,7 +489,10 @@ static u32 world_damage(void *a)
     world_impact_armor_depth+=impact_armor;
 #endif
     unsigned hp_before=u16(a,HP);
+    unsigned previous_expired=world_armor_expired;
+    world_armor_expired=native_armor==ARMOR_EXPIRED;
     u32 result=world_original_damage(a);
+    world_armor_expired=previous_expired;
     if(packet&&u16(a,HP)<hp_before&&(int16_t)u16(a,HP)>0){
         unsigned action=u16(a,ACTION);
         rise_hunter_voice(a,(u16(a,STATE)==64&&action>=20)||hp_before-u16(a,HP)>=20?6:5);
@@ -710,6 +715,7 @@ static void world_pay(void *a,WDecision d)
 static void world_cleanup(void *a,unsigned keep_hit)
 {
     if(!keep_hit)world_close_hit(a);
+    __atomic_store_n(&std_foresight_owner,0,__ATOMIC_RELAXED);
     world_counter_seen=0;world_detector_clear();
 #if ML_WORLD_STYLE_ENHANCED
     world_sacred_pause=0;

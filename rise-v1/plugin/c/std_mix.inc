@@ -1,19 +1,9 @@
 /* The game routes native meter payment through the common LS bank.
    Filter only that local owner's request. No style checks on mixer thread. */
 static void (*std_mix_original)(void *);
-static u32 std_mix_owner,std_dry_owner;
+static u32 std_mix_owner,std_dry_owner,std_foresight_owner;
 
-/* Action 21 retains GU's dry field draw. Restrict its four weapon
-   cues to the matching actor and numbered blade bank, never impacts,
-   steps or voices. Hold the match until the voice slot is recycled. */
-static int std_dry_sound(void *voice,u32 owner,uptr bank){
-    static struct {uptr voice,bank;u32 generation;} muted[16];
-    static unsigned next, used;
-    unsigned generation=word(voice,52);
-    /* A voice may continue past the end of the action. Keep that decision
-       until its slot is recycled. Other actions need no bank name lookup. */
-    for(unsigned i=0;i<used;++i)
-        if(muted[i].voice==(uptr)voice&&muted[i].bank==bank&&muted[i].generation==generation)return 1;
+static int std_numbered_draw(u32 owner,uptr bank){
     if(__atomic_load_n(&std_dry_owner,__ATOMIC_RELAXED)!=owner)return 0;
     const char *path=(const char *)bank+8;
     const char prefix[]="sound/se/pl/wp/swo/";
@@ -25,20 +15,39 @@ static int std_dry_sound(void *voice,u32 owner,uptr bank){
         if(digit<'0'||digit>'9')return 0;
         pattern[sizeof(prefix)-1+i]=pattern[sizeof(pattern)-4+i]=digit;
     }
-    if(!world_resource_path(path,pattern))return 0;
+    return world_resource_path(path,pattern);
+}
+
+/* Action 21 retains GU's dry field draw. Restrict its four weapon
+   cues to the matching actor and numbered blade bank, never impacts,
+   steps or voices. Hold the match until the voice slot is recycled. */
+static int std_muted_voice(void *voice,u32 owner,uptr bank){
+    static struct {uptr voice,bank;u32 generation;} muted[16];
+    static unsigned next, used;
+    unsigned generation=word(voice,52);
+    /* A voice may continue past the end of the action. Keep that decision
+       until its slot is recycled. Other actions need no bank name lookup. */
+    for(unsigned i=0;i<used;++i)
+        if(muted[i].voice==(uptr)voice&&muted[i].bank==bank&&muted[i].generation==generation)return 1;
+    /* GU feedback 9 also submits common LS cue 81. Keep the effect,
+       but silence this voice through its tail only for accepted Foresight. */
+    if(word(voice,16)==81){
+        if(__atomic_load_n(&std_foresight_owner,__ATOMIC_RELAXED)!=owner ||
+           !world_resource_path((const char *)bank+8,"sound/se/pl/wp/swo/com/snd_wp_swo_com"))return 0;
+    }else if(!std_numbered_draw(owner,bank))return 0;
     muted[next++%16]=(typeof(*muted)){(uptr)voice,bank,generation};
     if(used<16)++used;
     return 1;
 }
 static void std_mix(void *voice){
     unsigned id=word(voice,16);
-    if(id==67||id==1||id==4||id==5||id==7){
+    if(id==81||id==67||id==1||id==4||id==5||id==7){
         u32 owner=__atomic_load_n(&std_mix_owner,__ATOMIC_RELAXED);
         if(!owner||word(voice,20)!=owner){std_mix_original(voice);return;}
         uptr bank=word(voice,12);
         if(bank&&
            (id==67?world_resource_path((const char *)bank+8,"sound/se/pl/wp/swo/com/snd_wp_swo_com"):
-                   std_dry_sound(voice,owner,bank))){
+                   std_muted_voice(voice,owner,bank))){
             float dry=real(voice,120),aux=real(voice,140);
             set_real(voice,120,0);set_real(voice,140,0);
             std_mix_original(voice);

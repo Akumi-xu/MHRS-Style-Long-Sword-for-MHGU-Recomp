@@ -112,9 +112,13 @@ static void world_counter_accept(void *a,unsigned type)
         *(uint16_t *)((uptr)a+0x3072)=0;
     /* World shell 11's accepted contact calls group 2004, record 0
      * (request 25510). A swing or an outgoing sword hit cannot trigger it. */
-    if(world.move==W_BIG)
+    if(world.move==W_BIG || (world.move==W_FORESIGHT && world.foresight_gauge))
+    {
+        if(world.move==W_FORESIGHT)
+            __atomic_store_n(&std_foresight_owner,(u32)(uptr)a,__ATOMIC_RELAXED);
         mix_sound(a,25510,(const float *)((uptr)a+0x40));
-    else if(world.move==W_SMALL||(world.move==W_FORESIGHT&&world.foresight_gauge))
+    }
+    else if(world.move==W_SMALL)
         rise_extra_play(a,RISE_SE_PARRY_CONFIRM,443736745u);
 #endif
     log_event("world_counter",(u32)(uptr)a,world.source,(u32)real(a,FRAME),type);
@@ -134,7 +138,7 @@ static unsigned rise_longsword_parry(void *a)
     float f=real(a,FRAME);
     if(!(f>=0))return 0;
     return ((world.move==W_SMALL||world.move==W_BIG)&&mix_iai.seconds<mix_iai.window)||
-           (world.move==W_FORESIGHT&&world.foresight_gauge&&f<40);
+           (world.move==W_FORESIGHT&&world.foresight_gauge&&f<45);
 }
 static unsigned world_sacred_counter_open(void *a)
 {
