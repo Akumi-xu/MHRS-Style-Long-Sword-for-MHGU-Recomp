@@ -56,7 +56,8 @@ static void rise_art_gain(void *a,int points)
 {
     if(!local_guild(a))art_native_gain(a,points);
 }
-static unsigned world_art_hooks(void)
+#include "world_damage_compat.h"
+static unsigned world_art_hooks(unsigned install)
 {
     const struct {
         unsigned offset, first, second;
@@ -69,8 +70,10 @@ static unsigned world_art_hooks(void)
     };
     for(unsigned i=0;i<sizeof(hooks)/sizeof(*hooks);++i){
         const u32 *entry=(const u32 *)(main_base+hooks[i].offset);
-        if(entry[0]!=hooks[i].first||entry[1]!=hooks[i].second)return 0;
+        if(entry[0]==hooks[i].first && entry[1]==hooks[i].second)continue;
+        if(!world_shared_handler(hooks[i].offset,entry,(const u32 *)(uptr)entry[1]))return 0;
     }
+    if(!install)return 1;
     for(unsigned i=0;i<sizeof(hooks)/sizeof(*hooks);++i){
         forge_hook_create((void *)(main_base+hooks[i].offset),hooks[i].detour,hooks[i].original);
         if(!*hooks[i].original)return 0;

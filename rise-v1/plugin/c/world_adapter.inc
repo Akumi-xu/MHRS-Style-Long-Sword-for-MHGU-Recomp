@@ -243,6 +243,34 @@ static unsigned rise_normal_sheathe(void *a,unsigned motion)
 }
 #endif
 static void (*world_original_timers)(void *);
+static unsigned world_regen_sample;
+static void world_regen_once(void *a,float delta)
+{
+    if(world_regen_sample==sample_sequence||!(delta>0 && delta<30))return;
+    world_regen_sample=sample_sequence;
+    float dt=delta/60.f;
+    if(world_regen>0||world_helm_regen>0){
+        /* World capture: consecutive gauge pulses are 61 simulation frames apart. */
+        world_regen_hud_frame+=delta;
+        if(world_regen_hud_frame>=61.0f)world_regen_hud_frame-=61.0f;
+        float used=0;
+        if(world_regen>0){float t=world_regen<dt?world_regen:dt;world_regen-=t;used+=t;}
+        if(world_helm_regen>0){float t=world_helm_regen<dt?world_helm_regen:dt;world_helm_regen-=t;used+=t;}
+        /* Source2123a72..2123b50 adds dt / rate15 to a0..1 gauge.
+         * Helm and Iai have independent timers and add together. */
+        world_regen_fraction+=used*(100.0f/15.0f);
+        unsigned points=(unsigned)world_regen_fraction;
+        if(points){world_regen_fraction-=(float)points;
+            unsigned gauge=word(a,0x2780),next=gauge+points;
+            put(a,0x2780,next>100?100:next);
+            if(next>=100)world_regen_fraction=0;
+            if(gauge<100&&next>=100){
+                typedef void (__attribute__((pcs("aapcs-vfp"))) *FullGauge)(void *,float);
+                ((FullGauge)(main_base+0x119ee7c))(a,1800.0f);
+            }}
+    }else world_regen_hud_frame=0;
+}
+static void world_passive_timers(void *);
 static void std_follow_reaction(void *);
 static void world_timers(void *a)
 {
@@ -254,6 +282,7 @@ static void world_timers(void *a)
     world_original_timers(a);
     if(keep_gauge)set_real(a,0x3328,decay);
     if(u16(a,STATE)==64)std_follow_reaction(a);
+    if(local_guild(a))world_passive_timers(a);
 }
 static int world_hit=-1;
 static unsigned world_attack_id,world_attack_actor,world_attack_owned,world_contact_seen;
@@ -1851,6 +1880,22 @@ static unsigned world_moving_sheathe_step(void *a,const MLObservation *b)
     return 1;
 }
 #endif
+/* Native hit reactions, knockdowns and some travel transitions skip
+ * world_update. Both paths share per-sample guards. Never drive actions here. */
+static void world_passive_timers(void *a)
+{
+    float delta=real(a,0x1c);
+#if ML_WORLD_STYLE_ENHANCED
+    if(world_wire.actor==a)world_wire_tick(a,delta);
+#endif
+    if(world.actor!=(u32)(uptr)a)return;
+    if((int16_t)u16(a,HP)<=0||world.epoch!=byte(a,AREA)){
+        world_regen=world_helm_regen=world_regen_fraction=world_regen_hud_frame=0;
+        return;
+    }
+    if(world_regen_sample!=sample_sequence && (world_regen>0||world_helm_regen>0) && world_ready(a))
+        world_regen_once(a,delta);
+}
 #include "std_follow_clock.inc"
 static unsigned world_update(void *a,const MLObservation *b)
 {
@@ -1971,26 +2016,7 @@ static unsigned world_update(void *a,const MLObservation *b)
 #endif
             world_detector_tick(a,dt);
             if(o.alive&&o.resources_ready)std_follow_once(a,dt);
-            if(world_regen>0||world_helm_regen>0){
-                /* World capture: consecutive gauge pulses are 61 simulation frames apart. */
-                world_regen_hud_frame+=o.base.simulation_delta;
-                if(world_regen_hud_frame>=61.0f)world_regen_hud_frame-=61.0f;
-                float used=0;
-                if(world_regen>0){float t=world_regen<dt?world_regen:dt;world_regen-=t;used+=t;}
-                if(world_helm_regen>0){float t=world_helm_regen<dt?world_helm_regen:dt;world_helm_regen-=t;used+=t;}
-                /* Source2123a72..2123b50 adds dt / rate15 to a0..1 gauge.
-                 * Helm and Iai have independent timers and add together. */
-                world_regen_fraction+=used*(100.0f/15.0f);
-                unsigned points=(unsigned)world_regen_fraction;
-                if(points){world_regen_fraction-=(float)points;
-                    unsigned gauge=word(a,0x2780),next=gauge+points;
-                    put(a,0x2780,next>100?100:next);
-                    if(next>=100)world_regen_fraction=0;
-                    if(gauge<100&&next>=100){
-                        typedef void (__attribute__((pcs("aapcs-vfp"))) *FullGauge)(void *,float);
-                        ((FullGauge)(main_base+0x119ee7c))(a,1800.0f);
-                    }}
-            }else world_regen_hud_frame=0;
+            if(o.alive&&o.resources_ready)world_regen_once(a,o.base.simulation_delta);
         }
         if(!o.alive||!o.resources_ready){world_normal_gauge_tenths=0;world_regen=world_helm_regen=0;world_follow_clear();}
     }
@@ -2239,7 +2265,7 @@ static unsigned world_preflight(void)
         unsigned valid=entries[i][0]==0x2ee508?world_player_damage_entry_matches(entry,detour):
             entries[i][0]==0x2e846c?world_floor_entry_matches(entry,detour):
             (entry[0]==entries[i][1]&&entry[1]==entries[i][2]) || rise_shared_entry(main_base,entries[i][0]);
-        if(!valid){
+        if(!valid && !world_shared_handler(entries[i][0],entry,detour)){
             log_event("world_entry_refused",entries[i][0],entry[0],entry[1],entries[i][1]);
             return 0;
         }

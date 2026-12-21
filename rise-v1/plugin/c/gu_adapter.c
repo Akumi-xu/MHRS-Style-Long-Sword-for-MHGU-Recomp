@@ -668,13 +668,18 @@ static const MLAttachmentClip *rise_ground_attachment(void *actor)
         if(slot==rise_ground_hands[i].slot)return rise_ground_hands+i;
     return 0;
 }
+static unsigned rise_folded_swap_slot(unsigned motion)
+{
+    return motion>=0x500+w_clip(W_SWAP_SHEATHED)->slot&&motion<=0x500+WORLD_SWAP_LAST_SLOT;
+}
+
 static unsigned rise_carry_closed(void *a,unsigned raw)
 {
     if(raw==0x500+w_clip(W_SWAP_SHEATHED)->slot)return 1;
     if((raw>>8)!=5||(byte(a,DRAWN)&1))return 0;
     if(ml_ls_sheathed_gait((u32)(uptr)a,raw))return 1;
     if(raw==0x500+w_clip(W_SAKURA_END)->slot)return real(a,FRAME)>=RISE_SAKURA_SHEATH;
-    if(raw>=0x500+w_clip(W_SWAP_SHEATHED)->slot&&raw<=0x500+WORLD_SWAP_LAST_SLOT)return 1;
+    if(rise_folded_swap_slot(raw))return 1;
     unsigned slot=ml_ls_motion_source_slot((u32)(uptr)a,raw);
     return slot==432||slot==430||slot==431||(slot>=295&&slot<=342);
 }
@@ -947,17 +952,19 @@ static unsigned rise_folded_gait_pose(void *actor, void *model, unsigned part,
         for(unsigned i=0;i<12;++i)rest->pose[i]=real(model,0x40+4*i);
         return 0;
     }
-    /* Sakura uses the private MOT109 tail. GU can leave a generic
-     * placement on joint 2 here. Role 25 blades and covers have distinct
-     * folded offsets, so restore each model's own native rest, not its mate. */
-    if(motion==0x500+w_clip(W_SAKURA_END)->slot &&
-       real(actor,FRAME)>=RISE_SAKURA_SHEATH){
+    /* Private stows can leave the generic joint-2 pose on both objects.
+     * A role-25 cover has no role-10 back_rest. Use each object's own
+     * folded placement after the hand track ends, including skipped frames. */
+    const float frame=real(actor,FRAME);
+    const unsigned sakura=motion==0x500+w_clip(W_SAKURA_END)->slot &&
+        frame>=RISE_SAKURA_SHEATH;
+    const unsigned timeout=motion==0x5f6 && frame>=34.f;
+    if(sakura||timeout||rise_folded_swap_slot(motion)){
         if(rest->actor!=actor||rest->model!=model||rest->area!=area)return 0;
         for(unsigned i=0;i<12;++i)pose[i]=rest->pose[i];
         return 1;
     }
     const unsigned moving=rise_moving_sheathe_bound(actor);
-    const float frame=real(actor,FRAME);
     if(moving){
         if(!(frame>=10.f) || (!part && frame<44.f))return 0;
     }else if(!ml_ls_sheathed_gait((u32)(uptr)actor,motion))return 0;
@@ -2936,6 +2943,7 @@ u32 ml_install(u32 base)
 #if ML_WORLD_COMBAT
     if(!world_preflight())return 0;
 #if ML_WORLD_STYLE_ENHANCED
+    if(!world_art_hooks(0)){log_event("art_entry_refused",0,0,0,0);return 0;}
     if(word((void *)main_base,0x280310)!=0xe92d4010u||
        word((void *)main_base,0x280314)!=0xed2d8b10u){log_event("advance_entry_refused",0x280310,0,0,0);return 0;}
 #endif
@@ -2996,7 +3004,7 @@ u32 ml_install(u32 base)
         restore();log_event("world_style_install_failed",0,0,0,0);return 0;
     }
 #if ML_WORLD_COMBAT && ML_WORLD_STYLE_ENHANCED
-    if(!world_art_hooks()){restore();return 0;}
+    if(!world_art_hooks(1)){restore();return 0;}
     if(!rise_ls_install_input()){restore();return 0;}
     if(RISE_LS_COMMON_AUDIO)world_scroll_voice_install();else std_mix_install();
 #endif
