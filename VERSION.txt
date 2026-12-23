@@ -1,1 +1,1 @@
-v1.39.0-Recomp
+v1.40.0-Recomp

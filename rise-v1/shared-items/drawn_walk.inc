@@ -53,7 +53,7 @@ static struct {
     int16_t entry_yaw;
 #endif
     unsigned slot;
-    float step_delta[3];
+    float step_delta[3], entry_frame;
     bool carry_step;
     bool sword;
 } drawn_walk;
@@ -142,6 +142,7 @@ static bool bind_drawn_walk(Word actor, enum DrawnGait gait, float start, unsign
     drawn_walk.carry_step = carry;
     drawn_walk.actor = actor;
     drawn_walk.gait = gait;
+    drawn_walk.entry_frame = start;
     drawn_walk.turn = find_root_turn(source);
     drawn_walk.origin = origin;
     drawn_walk.slot = slot;
@@ -154,6 +155,35 @@ static bool bind_drawn_walk(Word actor, enum DrawnGait gait, float start, unsign
     apply_root_turn(actor, drawn_walk.turn, origin, start);
 #endif
     return true;
+}
+
+/* Only assist an active ground gait. GU still owns commands and collision. */
+static bool ls_gait_free(Word actor)
+{
+    return FIELD(Word,base,PAD_SINGLETON) && !(FIELD(Word,actor,0x2514)&0x400) &&
+        !radial_owns_input(actor) && !scroll_menu_open() && !forge_graphics_isMenuOpen();
+}
+
+static bool ls_gait_input(Word actor)
+{
+    return ls_gait_free(actor) && !art_modifier_held();
+}
+
+static int ls_turn_step(Word actor, uint16_t heading)
+{
+    float dt = FIELD(float,actor,0x1c);
+    if (!(dt > 0.f && dt <= 4.f)) return 0;
+    int error = (int16_t)(input_heading(actor) - heading);
+    int limit = (int)(1456.f * dt);
+    return error > limit ? limit : error < -limit ? -limit : error;
+}
+
+static void ls_assist_turn(Word actor)
+{
+    uint16_t heading = FIELD(uint16_t,actor,HEADING);
+    int error = (int16_t)(input_heading(actor) - heading);
+    if (error > 1820 || error < -1820)
+        face_heading(actor, heading + ls_turn_step(actor,heading));
 }
 
 static Word update_drawn_walk(Word actor, Word b, Word c, Word d)
@@ -190,7 +220,7 @@ static Word update_drawn_walk(Word actor, Word b, Word c, Word d)
         drawn_walk.sword = sword;
 #ifdef RISE_LS_ITEMS
         if(gait==DRAWN_STEP_LEFT||gait==DRAWN_STEP_RIGHT)face_heading(actor,heading);
-        bind_drawn_walk(actor,gait,0,gait==DRAWN_STEP_FORWARD?16:10,ls_drawn_start_heading(actor,gait));
+        bind_drawn_walk(actor,gait,forced_entry?0:4,forced_entry?(gait==DRAWN_STEP_FORWARD?16:10):6,ls_drawn_start_heading(actor,gait));
 #else
         bind_drawn_walk(actor, gait, 0, forced_entry && gait == DRAWN_STEP_FORWARD ? 20 : 10, heading);
 #endif
@@ -204,6 +234,9 @@ static Word update_drawn_walk(Word actor, Word b, Word c, Word d)
     bool ended = frame >= motion->length || drawn_motion_ended(actor);
     /* GU normally returns straight to idle on neutral. The donor first plays
        the rest of its pivot or the transition to the stop animation. */
+    bool steer = ls_gait_input(actor);
+    if (moving && steer && (gait == DRAWN_WALK_LOOP || gait == DRAWN_STEP_FORWARD))
+        ls_assist_turn(actor);
     if (moving && gait != DRAWN_WALK_STOP) {
         Word result = original_movement(actor, b, c, d);
         if (!has_drawn_walk(actor)) return result;
@@ -223,10 +256,10 @@ static Word update_drawn_walk(Word actor, Word b, Word c, Word d)
     }
     bool axe_pivot = !drawn_walk.sword && gait >= DRAWN_STEP_LEFT && gait <= DRAWN_TURN_RIGHT;
     if (gait == DRAWN_WALK_STOP) {
-        if (moving && frame >= 10.f) {
+        if (moving && steer) {
             enum DrawnGait next = drawn_walk_direction(drawn_walk.sword, heading, input_heading(actor), ended);
 #ifdef RISE_LS_ITEMS
-            bind_drawn_walk(actor,next,0,next==DRAWN_STEP_FORWARD?16:10,ls_drawn_start_heading(actor,next));
+            bind_drawn_walk(actor,next,4,6,ls_drawn_start_heading(actor,next));
 #else
             bind_drawn_walk(actor, next, 0, 10, heading);
 #endif
@@ -236,8 +269,10 @@ static Word update_drawn_walk(Word actor, Word b, Word c, Word d)
         }
     }
 #ifdef RISE_LS_ITEMS
-    else if(!moving&&(gait==DRAWN_WALK_LOOP||frame>=16.f)){
-        bind_drawn_walk(actor,DRAWN_WALK_STOP,0,10,heading);
+    else if(!moving && steer && (gait==DRAWN_WALK_LOOP ||
+            (gait<=DRAWN_STEP_RIGHT ? frame>=5.f : frame>=16.f))){
+        /* Enter on the planted step instead of carrying the full running stride. */
+        bind_drawn_walk(actor,DRAWN_WALK_STOP,10,6,heading);
     }else if(moving&&gait!=DRAWN_WALK_LOOP&&(frame>=motion->resume||ended)){
         bind_drawn_walk(actor,DRAWN_WALK_LOOP,motion->loop_frame,motion->loop_blend,input_heading(actor));
     }

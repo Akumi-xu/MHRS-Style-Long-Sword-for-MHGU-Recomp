@@ -14,7 +14,6 @@ enum {
 static struct {
     Word actor, entering;
     unsigned source, alias, entry_action, entry_blend;
-    Word wire_idle;
     bool sheathe_entry;
     bool idle_start;
     float idle_first;
@@ -23,7 +22,7 @@ static struct {
     float entry_frame, stride_frame, turn_remainder;
     int start_angle;
     bool continuous_start;
-    float start_root_frame;
+    float start_root_frame, start_first;
     Word carry_step_actor;
     float carry_step[2];
     uint16_t carry_heading;
@@ -160,10 +159,6 @@ static void enter_field_gait(Word actor, unsigned action, float first, unsigned 
 static void bind_field_gait(Word actor, Word *motion, Word *flags, float *blend, float *start, float *rate)
 {
     unsigned group = FIELD(uint16_t, actor, ACTION_GROUP), action = FIELD(uint16_t, actor, ACTION_NO);
-    /* Remember only the first idle clip between MOT315 and native locomotion. */
-    bool wire_stride=field_gait.wire_idle==actor && FIELD(float,actor,MAIN_FRAME)<=3.f;
-    field_gait.wire_idle = group==1 && action==0 && *motion==1 &&
-        current_blade_slot(actor)==315 ? actor : 0;
     if (field_gait.entering == actor && (group != 2 || action != field_gait.entry_action)) {
         field_gait.entering = 0;
         field_gait.carry_step_actor = 0;
@@ -268,9 +263,8 @@ static void bind_field_gait(Word actor, Word *motion, Word *flags, float *blend,
         (action<=FIELD_DASH_ACTION || action==FIELD_LIGHT_WALK_ACTION) &&
         (field_start_family(source)<4 || field_gait_loop(source));
     if (field_gait.idle_start) {
-        int angle = (int16_t)(input_heading(actor)-FIELD(uint16_t, actor, HEADING));
-        if (action==FIELD_RUN_ACTION && source==FIELD_RUN_START &&
-            angle>-4096 && angle<4096) first=wire_stride ? 22.f : 4.f;
+        /* Skip the near-stationary lead-in only for fresh directional starts. */
+        if (first==0.f && field_start_family(source)<4) first=5.f;
         /* Native weapon-off cleanup can briefly publish idle. A moving
            sheathe already supplied its own stride phase and blend. */
         if (mix>6 && !sheathe_stride) mix=6;
@@ -289,7 +283,7 @@ static void bind_field_gait(Word actor, Word *motion, Word *flags, float *blend,
         if (family < 4 && source == field_forward_starts[family] && field_start_blend_ready(actor, family)) {
             field_gait.start_angle = field_leaf_angle((uint16_t)field_gait.start_angle, family);
             field_gait.continuous_start = field_gait.start_angle != 0;
-            field_gait.start_root_frame = first;
+            field_gait.start_root_frame = field_gait.start_first = first;
         }
         if (field_gait.turn)
             field_gait.turn_remainder = field_gait.start_angle -
@@ -343,19 +337,51 @@ static void set_field_gait_rate(Word actor)
 {
     float speed = field_loop_rate(actor);
 #ifdef RISE_LS_ITEMS
-    if (field_start_family(field_gait.source) < 4 && !field_walking_action(FIELD(uint16_t, actor, ACTION_NO)) &&
-        FIELD(uint16_t, actor, STICK_MAGNITUDE) >= FIELD_STICK_RUN)
-        speed *= 1.5f;
+    if (field_start_family(field_gait.source) < 4) {
+        bool run = !field_walking_action(FIELD(uint16_t,actor,ACTION_NO)) &&
+            FIELD(uint16_t,actor,STICK_MAGNITUDE) >= FIELD_STICK_RUN;
+        speed *= run ? 1.5f : 1.25f;
+    }
 #endif
     set_main_motion_rate(actor, speed);
     FIELD(float, actor, 0x14b4) = speed;
 }
+
+extern unsigned ml_ls_wire_chord_pending(Word actor);
 
 static Word update_ground_movement(Word actor, Word b, Word c, Word d)
 {
     if (FIELD(uint8_t, actor, DRAWN) & 1) return update_drawn_walk(actor, b, c, d);
     if (FIELD(uint8_t, actor, PHYSICS_MODE) || !combat_active(actor))
         return original_movement(actor, b, c, d);
+
+    /* The first native tick initializes the command table and can drop
+       a fresh B between the last landing update and the first loop. */
+    if (field_gait.entering==actor && leaving_wire_landing_for_gait(actor) &&
+        ls_gait_input(actor) && FIELD(float,actor,ROLL_STAMINA)>=RISE_RUN_STAMINA_LIMIT &&
+        (FIELD(uint16_t,actor,HUNTER_PRESSED)&BUTTON_B)) {
+        request_rise_roll(actor,input_heading(actor));
+        if (is_action(actor,1,6)) return 0;
+    }
+
+    /* The native dash delay can outlast a short tap. Switch only bound
+       clips before GU updates its command table, without clearing timers. */
+    if (field_gait_bound(actor) && FIELD(uint8_t,actor,5) && ls_gait_free(actor) &&
+        !ml_ls_wire_chord_pending(actor)) {
+        unsigned stick = FIELD(uint16_t,actor,STICK_MAGNITUDE);
+        unsigned source = field_gait.source;
+        if (is_action(actor,2,FIELD_STOP_ACTION)) {
+            if (field_stopping(source) && stick >= FIELD_STICK_MIN) {
+                bool sprint = field_sprint_held() && FIELD(float,actor,ROLL_STAMINA)>RISE_RUN_STAMINA_LIMIT;
+                request_action(actor,2,sprint ? FIELD_DASH_ACTION :
+                    stick >= FIELD_STICK_RUN ? FIELD_RUN_ACTION : FIELD_LIGHT_WALK_ACTION);
+            }
+        } else if (field_start_family(source)<4 || field_gait_loop(source)) {
+            if (stick < FIELD_STICK_MIN) request_action(actor,2,FIELD_STOP_ACTION);
+            else if (field_gait_loop(source) || (!field_gait.continuous_start && !field_gait.turn))
+                ls_assist_turn(actor);
+        }
+    }
 
     if (field_tired_bound(actor)) {
         if (FIELD(uint16_t, actor, STICK_MAGNITUDE) < FIELD_STICK_MIN)
@@ -376,12 +402,6 @@ static Word update_ground_movement(Word actor, Word b, Word c, Word d)
             request_action(actor, 2, FIELD_LIGHT_WALK_ACTION);
     }
 
-    /* Let GU take commands first. Its stop carrier waits for the entire
-       Rise clip before it checks movement again. Re-enter through the same
-       native walk/run/dash actions as a sheathed start. */
-    bool resume = field_gait.wire_idle==actor && is_action(actor,2,FIELD_RUN_ACTION) &&
-        FIELD(uint8_t,actor,5)==0 && FIELD(uint16_t,actor,MAIN_MOTION)==1 &&
-        FIELD(float,actor,MAIN_FRAME)<=3.f;
     Word result = original_movement(actor, b, c, d);
     if (!field_gait_bound(actor)) return result;
     /* GU may have queued another action while the outgoing clip is still
@@ -390,11 +410,6 @@ static Word update_ground_movement(Word actor, Word b, Word c, Word d)
     if (!phase || (FIELD(uint8_t,actor,DRAWN)&1) || FIELD(uint8_t,actor,PHYSICS_MODE))
         return result;
     unsigned action=FIELD(uint16_t,actor,ACTION_NO);
-    if (resume && action==FIELD_RUN_ACTION && field_start_family(field_gait.source)<2) {
-        /* GU starts a fresh 20-frame hold even though the hunter was running.
-           End only that entry delay, after GU has initialized its command table. */
-        FIELD(float,actor,0x2798)=0.f;
-    }
     if (action==FIELD_STOP_ACTION) {
         /* The native stop waits for a non-looping clip to finish. A stale
            running loop cannot signal completion. Rebuild the idle command table. */
@@ -402,17 +417,9 @@ static Word update_ground_movement(Word actor, Word b, Word c, Word d)
             request_action(actor,1,0);
             return result;
         }
-        if (radial_owns_input(actor) || art_modifier_held()) return result;
-        unsigned stick=FIELD(uint16_t,actor,STICK_MAGNITUDE);
-        if (stick>=FIELD_STICK_MIN) {
-            extern unsigned ml_ls_sheathe_run(Word actor);
-            unsigned next=stick>=FIELD_STICK_RUN ? ml_ls_sheathe_run(actor) : FIELD_WALK_ACTION;
-            request_action(actor,2,next);
-            return result;
-        }
     } else if (field_run_loop_bound(actor) &&
                FIELD(uint16_t,actor,STICK_MAGNITUDE)<FIELD_STICK_MIN &&
-               FIELD(float,actor,0x2798)<=0.f && FIELD(float,actor,0x24e4)<=0.f) {
+               ls_gait_input(actor) && FIELD(float,actor,0x2798)<=0.f && FIELD(float,actor,0x24e4)<=0.f) {
         /* The native start delay expired and GU left the loop active on
            neutral. Use its normal stop instead of carrying stale root motion. */
         request_action(actor,2,FIELD_STOP_ACTION);
@@ -427,6 +434,13 @@ static Word update_ground_movement(Word actor, Word b, Word c, Word d)
     if ((field_gait.continuous_start || field_gait.turn) && frame >= 0.f) {
         float duration = family >= 2 ? 34.f : 26.f;
         float weight = frame < duration ? frame / duration : 1.f;
+        if (field_gait.continuous_start) {
+            float first = field_gait.start_first;
+            if (first == 5.f && frame < duration)
+                weight = frame > first ? (frame-first)/(duration-first) : 0.f;
+            if (FIELD(uint16_t,actor,STICK_MAGNITUDE)>=FIELD_STICK_MIN && ls_gait_input(actor))
+                field_gait.origin += ls_turn_step(actor,field_gait.origin+field_gait.start_angle);
+        }
         float angle = field_gait.continuous_start ? field_gait.start_angle * weight :
             root_turn_at(field_gait.turn, frame) + field_gait.turn_remainder * weight;
         face_heading(actor, field_gait.origin + (int)(angle < 0.f ? angle - .5f : angle + .5f));

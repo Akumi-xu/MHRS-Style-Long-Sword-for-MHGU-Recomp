@@ -330,7 +330,10 @@ static Word evaluate_field_root(Word actor, Word b, Word c, Word d)
         return apply_starting_root(actor, b, c, d);
     if (has_drawn_walk(actor)) {
         float frame = FIELD(float, actor, FIELD_DRAW_FRAME);
-        bool start_moves = drawn_walk.gait <= DRAWN_TURN_RIGHT && frame < 3.f &&
+        /* A directional start can skip the stationary lead-in. GU's idle
+           suppression counts from entry, not from the clip's frame zero. */
+        float elapsed = frame - drawn_walk.entry_frame;
+        bool start_moves = drawn_walk.gait <= DRAWN_TURN_RIGHT && elapsed >= 0.f && elapsed < 3.f &&
             (FIELD(Word, actor, 0x4bc) & 1u);
         if ((!start_moves && !drawn_walk.carry_step) || FIELD(uint8_t, actor, PHYSICS_MODE) || !combat_active(actor))
             return original_field_root(actor, b, c, d);

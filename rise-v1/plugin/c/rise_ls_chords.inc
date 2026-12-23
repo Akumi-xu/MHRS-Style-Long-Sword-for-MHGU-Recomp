@@ -19,6 +19,14 @@ static struct {
     float elapsed,frame;
 } rise_chord;
 
+/* A gait bind changes bind_generation. Keep the original landing/stop alive
+   while an X/A edge is still waiting to become a cast or a scroll swap. */
+unsigned ml_ls_wire_chord_pending(void *actor)
+{
+    return rise_chord.actor==actor && rise_chord.area==byte(actor,AREA) &&
+        rise_chord.single && rise_chord.binding==bind_generation;
+}
+
 static unsigned rise_ls_wire_chords(void *actor,void *map,void *slot,unsigned raw)
 {
     unsigned mode=rise_ls_control_mode;

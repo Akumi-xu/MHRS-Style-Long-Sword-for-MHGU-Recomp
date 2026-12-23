@@ -596,7 +596,7 @@ static void leave_wire_landing(Word actor, bool moving, bool sprint)
     const struct WireLandMotion *motion = &wire_land_motions[wiredash.landing];
     unsigned slot = current_blade_slot(actor);
     finish_wire_landing(actor);
-    if (!moving || wiredash.landing == WIRE_MIDDLE_RUN) {
+    if (!moving) {
         request_action(actor, 1, 0);
         return;
     }
@@ -686,10 +686,6 @@ static void update_wire_landing(Word actor, float frame, unsigned pressed, unsig
             return;
         }
     }
-    if (!motion->run && !motion->pivot && moving && frame >= motion->move) {
-        leave_wire_landing(actor, true, sprint);
-        return;
-    }
     if (commands && frame >= motion->draw && (wiredash.follow & (WIRE_FOLLOW_AXE | WIRE_FOLLOW_SWORD))) {
         enum RollDraw draw = wiredash.follow & WIRE_FOLLOW_AXE ? ROLL_DRAW_AXE :
             (moving ? ROLL_DRAW_SWORD : ROLL_DRAW_READY);
@@ -702,7 +698,12 @@ static void update_wire_landing(Word actor, float frame, unsigned pressed, unsig
     /* Check the authored frame once, including when the preceding step crossed it. */
     const bool pivot = motion->pivot && !wiredash.pivot_checked && frame >= motion->pivot;
     if (pivot) wiredash.pivot_checked = true;
-    if (pivot && moving) {
+    bool buffered = wiredash.pending_wire || wiredash.pending_swap || wiredash.follow ||
+        ml_ls_wire_chord_pending(actor);
+    /* Holding ZL after a cast does not reserve another wire action. */
+    bool can_move = !buffered && !scroll_menu_open() && !radial_owns_input(actor) &&
+        !forge_graphics_isMenuOpen();
+    if (pivot && moving && can_move) {
         enum WireHeading turn = wire_steer(actor, wiredash.land_heading);
         unsigned direction = turn == WIRE_LEFT ? 1 : turn == WIRE_RIGHT ? 2 : 0;
         unsigned entry = wiredash.landing - WIRE_SLIDE_FRONT;
@@ -712,16 +713,27 @@ static void update_wire_landing(Word actor, float frame, unsigned pressed, unsig
             return;
         }
     }
-    if (motion->pivot && moving && frame >= motion->move) {
-        leave_wire_landing(actor, true, sprint);
-    } else if (motion->run && moving && frame >= motion->move && sprint) {
-        leave_wire_landing(actor, true, true);
 #ifdef RISE_LS_ITEMS
-    } else if (commands && motion->item && frame >= motion->item &&
+    if (commands && motion->item && frame >= motion->item &&
         (pressed & PAD_Y) && !(held & PAD_L) && begin_selected_item(actor)) {
         finish_wire_landing(actor);
+        return;
+    }
 #endif
-    } else if (frame >= wiredash.land_length ||
+    /* Use the first movement window for both ordinary run and sprint.
+       Keep the slide pivot and queued draw, evade, swap or second cast. */
+    unsigned move = !wiredash.natural_land && wiredash.landing == WIRE_MIDDLE_WAIT ?
+        wire_land_motions[WIRE_MIDDLE_RUN].move : motion->move;
+    bool ready = motion->pivot ? wiredash.pivot_checked : frame >= move;
+    if (can_move && (!wiredash.natural_land || !motion->run || (moving && sprint))) {
+        if (wiredash.landing == WIRE_SLIDE_RUN && moving && frame >= 5.f &&
+            wire_steer(actor,wiredash.land_heading) == WIRE_BACK) ready = true;
+        if (ready && (moving || motion->run)) {
+            leave_wire_landing(actor,moving,moving && sprint);
+            return;
+        }
+    }
+    if (frame >= wiredash.land_length ||
             (motion->run && moving && frame + FIELD(float, actor, 0x1c) >= wiredash.land_length)) {
         if (!moving && wiredash.landing >= WIRE_SLIDE_FRONT) face_heading(actor, wiredash.land_heading);
         leave_wire_landing(actor, moving, false);

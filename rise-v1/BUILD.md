@@ -1,12 +1,12 @@
-# v1.39.0-Recomp
+# v1.40.0-Recomp
 
 当前源码在 rise-v1。使用下方编译参数，另需本地生成的 shared-items/std_scroll_tiles.h（含寒气槽图集）和 plugin/c/std_silk_hands.h。旧版本打包脚本仅供历史参考。
 
 Use rise-v1 and the build flags below. Also supply locally generated shared-items/std_scroll_tiles.h with the Frostcraft atlas and plugin/c/std_silk_hands.h. Older packaging scripts are historical.
 
-1.39 还需本地生成 plugin/c/rise_side_arm.inc 和 rise_side_grip.inc。用本地动作工具环境的 import_rise_silk、build_motions、NumPy、SciPy 和自备曙光 patch_001 数据运行 python bake_side_stow.py。游戏提取数据不入仓。
+1.40 还需本地生成 plugin/c/rise_side_arm.inc 和 rise_side_grip.inc。用本地动作工具环境的 import_rise_silk、build_motions、NumPy、SciPy 和自备曙光 patch_001 数据运行 python bake_side_stow.py。游戏提取数据不入仓。
 
-For 1.39, run python bake_side_stow.py with the local import_rise_silk and build_motions tooling, NumPy, SciPy and your own Sunbreak patch_001 data. This generates plugin/c/rise_side_arm.inc and rise_side_grip.inc locally. Extracted game data is excluded.
+For 1.40, run python bake_side_stow.py with the local import_rise_silk and build_motions tooling, NumPy, SciPy and your own Sunbreak patch_001 data. This generates plugin/c/rise_side_arm.inc and rise_side_grip.inc locally. Extracted game data is excluded.
 
 ## 构建 / Build
 

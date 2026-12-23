@@ -1,4 +1,4 @@
-崛起风格太刀 v1.39.0-Recomp
+崛起风格太刀 v1.40.0-Recomp
 
 为 MHGU 太刀加入崛起风格，支持替换技、朱苍两书和疾替。可使用见切、特殊纳刀、居合、神威居合、樱花铁虫气刃斩、刚气刃斩、水月架势和圆月。
 支持飞翔踢登龙和冰原气刃突刺登龙。拔刀时按 R+X 发动气刃突刺，开启 R/ZR 分离后改用 ZR+X。
@@ -16,9 +16,11 @@
 Windows 将 romfs 解压到 mods/MHGU_Rise_Longsword/ 下。安卓可在支持 ZIP 导入的 Recomp 中导入整包。
 装备太刀，在装备箱的「更改风格・狩技」中选择「崛起风格」。按 A 设置替换技，按 X 打开太刀设置。
 
+卸载时退出游戏，移除本 MOD 文件夹。
+
 安卓使用 morerokk/MHGURecomp 以外的版本时，请选完整版。
 
-Rise Style Long Sword v1.39.0-Recomp
+Rise Style Long Sword v1.40.0-Recomp
 
 Adds Rise-style Long Sword combat to MHGU with Switch Skills, two scrolls and Switch Skill Swap. Includes Foresight Slash, Special Sheathe, Iai attacks, Sacred Sheathe, Silkbind Sakura Slash, Tempered Spirit Blade, Serene Pose and Harvest Moon.
 Use Soaring Kick or Iceborne-style Spirit Thrust to launch Spirit Helm Breaker. Press R+X with your weapon drawn for Spirit Thrust, or ZR+X with separate dash and weapon controls.
@@ -35,4 +37,6 @@ Requires MHGU 1.4.0 and Forge-enabled Recomp. Close the game, back up your save 
 Suggested relative order when installed together: Free Transmog and GU Training, then the SDK, Shen Gaoren, Estrellian, Rise Long Sword, followed by Jhen Mohran and MHGU Utilities. These are optional companions. Keep their own dependencies. Underwater combat is outside the scope of this release.
 On Windows extract romfs into mods/MHGU_Rise_Longsword/. On Android use Import mod (zip) where available.
 Equip a Long Sword and select Rise Style under Change Style/Arts at the Item Box. Press A for Switch Skills then X for Long Sword Settings.
+To uninstall, close the game and remove this mod folder.
+
 On Android, use Full unless you run morerokk/MHGURecomp.
