@@ -1,0 +1,11 @@
+{
+  "ls": {
+    "weapon": 7,
+    "style": 20999,
+    "arts": 0,
+    "name": "崛起太刀",
+    "version": "3.7",
+    "crate": "gumod-rise-ls",
+    "details": "以居合应对攻击，使用翔虫技与神威居合。\\r\\n装备后在风格列表按 X 设置双书。\\r\\n其他选项请见 Forge 菜单。"
+  }
+}

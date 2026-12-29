@@ -1,0 +1,1 @@
+"red_dividing_slash","blue_dividing_slash","red_double_draw","blue_double_draw","red_sacred_sheathe","blue_sacred_sheathe","red_silk_x","blue_silk_x","red_silk_a","blue_silk_a","sacred_quick_sheathe_level","special_quick_sheathe_level","sacred_evade_extender","frostcraft","wind_mantle","charge_master","split_dash_weapon"

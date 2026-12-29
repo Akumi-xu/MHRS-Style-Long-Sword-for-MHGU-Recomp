@@ -1,0 +1,478 @@
+/* LS SDK menu v4 */
+#include "rise_ls_locale.h"
+#include "world_style_menu.h"
+#include "world_style_save.h"
+#if ML_WORLD_STYLE_ENHANCED
+#include "world_settings.h"
+#endif
+
+/* Addresses relative to the retail GU main NSO. All UI calls here have only
+ * integer/pointer arguments in r0-r3; there are no float or stack arguments. */
+typedef uintptr_t Word;
+typedef Word (*Call)(Word, Word, Word, Word);
+typedef struct { void *target, *detour, *original, *context; void **cell; unsigned has_context; } Hook;
+extern Hook forge_hook_create(void *, void *, void **);
+
+static Word main_base, box_controller, preview_label;
+
+extern Word forge_mem_getMainTextAddr(void);
+unsigned ml_ls_use_english(void)
+{
+    /* GU 1.4.0: f_20ab58 copies the saved text locale into sGUI+0x24.
+     * The relocated GOT entry points to the sGUI singleton cell. */
+    Word base = main_base ? main_base : forge_mem_getMainTextAddr();
+    Word cell = base ? *(const Word *)(base + 0x1838eb8u) : 0;
+    Word gui = cell ? *(const Word *)cell : 0;
+    unsigned language = gui ? *(const volatile unsigned *)(gui + 0x24u) : 1;
+    return language != 7 && language != 8;
+}
+static unsigned preview_slot, installed;
+static Call original_open, original_tick, original_description;
+static Call original_large, original_small, original_preview, original_label;
+
+enum { GUILD_NODE = 7 };
+static unsigned rise_row=6;
+#define WORLD_ROW rise_row
+
+#if ML_WORLD_STYLE_ENHANCED
+enum { MENU_UP=0x10, MENU_DOWN=0x40, MENU_L=0x100, MENU_R=0x200,
+       MENU_X=0x1000, MENU_A=0x2000, MENU_B=0x4000 };
+enum { BOOK_CLOSED, BOOK_PAGE, BOOK_COMMON, BOOK_SKILLS, BOOK_SHEATHE, BOOK_PICKER };
+enum { BOOK_HINTS_SETTING=WORLD_SETTING_COUNT, BOOK_SHEATHE_GROUP };
+extern unsigned rise_ls_button_hints(void);
+extern unsigned rise_ls_set_button_hints(unsigned visible);
+static const unsigned settings_nodes[]={7,8,9,0xa,0x46,0x47};
+static const char *const book_names_zh[]={"红书替换技","蓝书替换技"};
+static const char *const book_names_en[]={"Red Scroll","Blue Scroll"};
+#define book_names (*(ml_ls_use_english() ? &book_names_en : &book_names_zh))
+struct BookRow {
+    const char *title, *help;
+    unsigned first_setting, count;
+    const char *choices[4];
+};
+static const struct BookRow book_rows_zh[]={
+    {"拔刀攻击","移动中按 X 拔刀攻击。",2,2,{"踏步斩","拔刀二连斩"}},
+    {"气刃连段","气刃斩连段后半段的收招。",0,2,{"气刃大回旋斩连段","气刃无双斩连段"}},
+    {"纳刀攻击","攻击后按气刃键＋B 纳刀。",4,2,{"特殊纳刀连段","神威居合"}},
+    {"铁虫丝技 ZL+X","持刀时按 ZL+X 发动。",WORLD_RED_SILK_X,3,{"刚气刃斩","樱花铁虫气刃斩","飞翔踢"}},
+    {"铁虫丝技 ZL+A","持刀时按 ZL+A 发动。",WORLD_RED_SILK_A,2,{"水月架势","圆月"}},
+    {"太刀设置","设置两书共用的按键提示、\n冲刺与气刃键和太刀技能。",0,0,{0}},
+};
+static const struct BookRow book_rows_en[]={
+    {"Draw Attack","Press X while moving to draw and attack.",2,2,{"Step Slash","Drawn Double Slash"}},
+    {"Spirit Combo","Choose the finisher for your Spirit Blade combo.",0,2,{"Spirit Roundslash Combo","Spirit Reckoning Combo"}},
+    {"Sheathe Combo","After attacking, press Spirit + B to sheathe.",4,2,{"Special Sheathe Combo","Sacred Sheathe Combo"}},
+    {"Silkbind ZL+X","Press ZL + X with your weapon drawn.",WORLD_RED_SILK_X,3,{"Tempered Spirit Blade","Silkbind Sakura Slash","Soaring Kick"}},
+    {"Silkbind ZL+A","Press ZL + A with your weapon drawn.",WORLD_RED_SILK_A,2,{"Serene Pose","Harvest Moon"}},
+    {"Long Sword Settings","Set controls, button hints and skills\nfor both scrolls.",0,0,{0}},
+};
+#define book_rows (*(ml_ls_use_english() ? &book_rows_en : &book_rows_zh))
+static const struct BookRow common_rows_zh[]={
+    {"纳刀术","分别设置特殊纳刀和神威居合的速度。\n两项可同时启用，共占一个技能位。",BOOK_SHEATHE_GROUP,4,{"关闭","仅特殊纳刀","仅神威居合","两项开启"}},
+    {"神威蓄力回避距离","增加神威居合蓄力时四向垫步的距离。",WORLD_SACRED_EVADE_EXTENDER,4,{"关闭","神威蓄力回避距离 Lv1","神威蓄力回避距离 Lv2","神威蓄力回避距离 Lv3"}},
+    {"寒气炼成","纳刀时积蓄寒气。攻击命中时消耗寒气，提高威力。",WORLD_FROSTCRAFT,4,{"关闭","寒气炼成 Lv1","寒气炼成 Lv2","寒气炼成 Lv3"}},
+    {"风绕","发动铁虫丝技后加快翔虫回复。连续命中进一步强化，普通纳刀解除。",WORLD_WIND_MANTLE,4,{"关闭","风绕 Lv1","风绕 Lv2","风绕 Lv3"}},
+    {"蓄力大师","提升神威居合蓄力斩的属性伤害和异常状态累积值。",WORLD_CHARGE_MASTER,4,{"关闭","蓄力大师 Lv1","蓄力大师 Lv2","蓄力大师 Lv3"}},
+    {"显示按键提示","在任务内显示底部按键及虫技提示。",BOOK_HINTS_SETTING,2,
+        {"关闭","开启"}},
+    {"冲刺与气刃键","原生共用肩键。分离时 R 冲刺和收刀，ZR 气刃。",WORLD_SPLIT_DASH_WEAPON,2,
+        {"原生模式","分离模式"}},
+    {"太刀技能","两书共用。五项技能中最多开启三项。\n选择等级可预览效果，按 A 保存。",0,0,{0}},
+    {"特殊纳刀","调整特殊纳刀的入鞘速度。两项都关闭时释放技能位。",WORLD_SPECIAL_QUICK_SHEATHE_LEVEL,4,{"关闭","特殊纳刀 Lv1","特殊纳刀 Lv2","特殊纳刀 Lv3"}},
+    {"神威居合","调整神威居合的入鞘与蓄力起手速度。两项都关闭时释放技能位。",WORLD_SACRED_QUICK_SHEATHE_LEVEL,4,{"关闭","神威居合 Lv1","神威居合 Lv2","神威居合 Lv3"}},
+};
+static const struct BookRow common_rows_en[]={
+    {"Quick Sheathe","Set Special and Sacred Sheathe separately.\nEither or both use one slot.",BOOK_SHEATHE_GROUP,4,{"Off","Special","Sacred","Both"}},
+    {"Sacred Step Range","Extends all four steps while charging Sacred Sheathe.",WORLD_SACRED_EVADE_EXTENDER,4,{"Off","Sacred Step Range Lv1","Sacred Step Range Lv2","Sacred Step Range Lv3"}},
+    {"Frostcraft","Sheathe to build frost.\nHits spend frost for extra damage.",WORLD_FROSTCRAFT,4,{"Off","Frostcraft Lv1","Frostcraft Lv2","Frostcraft Lv3"}},
+    {"Wind Mantle","Silkbinds speed up Wirebug recovery.\nLand hits to boost it. Sheathing normally ends it.",WORLD_WIND_MANTLE,4,{"Off","Wind Mantle Lv1","Wind Mantle Lv2","Wind Mantle Lv3"}},
+    {"Charge Master","Boosts element and status buildup on charged\nSacred Sheathe attacks.",WORLD_CHARGE_MASTER,4,{"Off","Charge Master Lv1","Charge Master Lv2","Charge Master Lv3"}},
+    {"Button Hints","Show button and Silkbind hints during quests.",BOOK_HINTS_SETTING,2,
+        {"Off","On"}},
+    {"Dash and Spirit","Native: one shoulder button for both.\nSplit: R dashes or sheathes. ZR uses Spirit.",WORLD_SPLIT_DASH_WEAPON,2,
+        {"Native","Split"}},
+    {"LS Skills","Equip up to three skills on both scrolls.\nPreview a level and press A to save.",0,0,{0}},
+    {"Special Sheathe","Adjusts Special Sheathe speed.\nTurn both off to free the slot.",WORLD_SPECIAL_QUICK_SHEATHE_LEVEL,4,{"Off","Special Sheathe Lv1","Special Sheathe Lv2","Special Sheathe Lv3"}},
+    {"Sacred Sheathe","Adjusts sheathing and charge startup.\nTurn both off to free the slot.",WORLD_SACRED_QUICK_SHEATHE_LEVEL,4,{"Off","Sacred Sheathe Lv1","Sacred Sheathe Lv2","Sacred Sheathe Lv3"}},
+};
+#define common_rows (*(ml_ls_use_english() ? &common_rows_en : &common_rows_zh))
+enum { BOOK_ROW_COUNT=sizeof(book_rows)/sizeof(book_rows[0]) };
+enum { COMMON_ROW_COUNT=sizeof(common_rows)/sizeof(common_rows[0]), BOOK_COMMON_ROW=BOOK_ROW_COUNT-1 };
+enum { SKILL_ROWS=5, SKILL_LIMIT=3, SHEATHE_FIRST=COMMON_ROW_COUNT-2,
+       SETUP_ROWS=SHEATHE_FIRST-SKILL_ROWS, SKILL_LINK=SETUP_ROWS-1,
+       NODE_CAP=sizeof(settings_nodes)/sizeof(settings_nodes[0]) };
+_Static_assert(SKILL_ROWS<=NODE_CAP && SETUP_ROWS<=NODE_CAP && BOOK_ROW_COUNT<=NODE_CAP,"Equipment box overflow");
+static unsigned common_start(unsigned view)
+{
+    return view==BOOK_COMMON?SKILL_ROWS:view==BOOK_SHEATHE?SHEATHE_FIRST:0;
+}
+static unsigned editing_settings, edit_book, pick_row, picker_parent, detail_pages_visible;
+static unsigned art_panel_hidden, art_window_visible, art_list_visible;
+static const struct BookRow *settings_row(unsigned view,unsigned row)
+{
+    return view==BOOK_PAGE?book_rows+row:common_rows+common_start(view)+row;
+}
+static unsigned settings_count(unsigned view)
+{
+    return view==BOOK_PAGE?BOOK_ROW_COUNT:view==BOOK_COMMON?SETUP_ROWS:view==BOOK_SKILLS?SKILL_ROWS:2;
+}
+static unsigned settings_choice(const struct BookRow *setting,unsigned page)
+{
+    unsigned index=setting->first_setting;
+    if(!setting->count)return 0;
+    if(index==BOOK_SHEATHE_GROUP){
+        unsigned special=gu_native_mod_settings_v1(WORLD_SETTINGS_READ,WORLD_SPECIAL_QUICK_SHEATHE_LEVEL,0);
+        unsigned sacred=gu_native_mod_settings_v1(WORLD_SETTINGS_READ,WORLD_SACRED_QUICK_SHEATHE_LEVEL,0);
+        return (special!=0)+2*(sacred!=0);
+    }
+    if(index==BOOK_HINTS_SETTING)return rise_ls_button_hints()!=0;
+    unsigned value=gu_native_mod_settings_v1(WORLD_SETTINGS_READ,index+page,0);
+    return value<setting->count?value:0;
+}
+static unsigned selected_choice(unsigned view,unsigned row)
+{
+    return settings_choice(settings_row(view,row),view==BOOK_PAGE?edit_book:0);
+}
+
+/* GU box: saved levels in the overview, highlighted level in the picker.
+ * Only the two independent Quick Sheathe settings share an active slot. */
+static unsigned active_skills(void)
+{
+    unsigned n=0;
+    for(unsigned i=0;i<SKILL_ROWS;++i)n+=selected_choice(BOOK_SKILLS,i)!=0;
+    return n;
+}
+
+static unsigned skill_full(unsigned parent,unsigned row)
+{
+    if(parent==BOOK_SHEATHE)row=0;
+    else if(parent!=BOOK_SKILLS)return 0;
+    return !selected_choice(BOOK_SKILLS,row) && active_skills()>=SKILL_LIMIT;
+}
+
+static const char *full_hint(void)
+{
+    return LS_TEXT("已选满 3 项，请先关闭一项。","3 skills active. Turn one off first.");
+}
+
+static const char *skill_heading(void)
+{
+    static const char *const titles[2][SKILL_LIMIT+1]={
+        {"太刀技能 0/3","太刀技能 1/3","太刀技能 2/3","太刀技能 3/3"},
+        {"LS Skills 0/3","LS Skills 1/3","LS Skills 2/3","LS Skills 3/3"}
+    };
+    unsigned n=active_skills();
+    return titles[!!ml_ls_use_english()][n>SKILL_LIMIT?SKILL_LIMIT:n];
+}
+
+static const char *skill_detail(const struct BookRow *skill,unsigned level)
+{
+    static const char *const effects[2][WORLD_CHARGE_MASTER-WORLD_SACRED_QUICK_SHEATHE_LEVEL+1][3]={
+        {
+            {"神威居合入鞘后段速度提高 50%。\n蓄力起手速度提高 10%。",
+             "神威居合入鞘后段速度提高 125%。\n蓄力起手速度提高 20%。",
+             "神威居合入鞘后段速度提高 200%。\n蓄力起手速度提高 40%。"},
+            {"特殊纳刀入鞘速度提高 10%。\n不影响神威居合。",
+             "特殊纳刀入鞘速度提高 20%。\n不影响神威居合。",
+             "特殊纳刀使用最快的专用入鞘动作。\n不影响神威居合。"},
+            {"神威居合蓄力时，四向垫步距离增加 50%。",
+             "神威居合蓄力时，四向垫步距离增加 75%。",
+             "神威居合蓄力时，四向垫步距离增加 100%。"},
+            {"纳刀积蓄寒气，命中时消耗。上限 45。\n寒气达到 15，物理和属性伤害提高 5%。",
+             "纳刀积蓄寒气，命中时消耗。上限 80。\n寒气达到 15、45 时，物理和属性伤害\n分别提高 5%、20%。",
+             "纳刀积蓄寒气，命中时消耗。上限 100。\n寒气达到 15、45、80 时，物理和属性伤害\n分别提高 5%、20%、30%。"},
+            {"发动铁虫丝技后，翔虫回复速度提高 5%。\n命中 10、20 次后增至 10%、20%。\n命中刷新 15 秒时限，普通纳刀解除。",
+             "发动铁虫丝技后，翔虫回复速度提高 7%。\n命中 10、20 次后增至 15%、30%。\n命中刷新 15 秒时限，普通纳刀解除。",
+             "发动铁虫丝技后，翔虫回复速度提高 10%。\n命中 10、20 次后增至 20%、40%。\n命中刷新 15 秒时限，普通纳刀解除。"},
+            {"神威居合蓄力斩的属性伤害和\n异常状态累积值提高 10%。",
+             "神威居合蓄力斩的属性伤害和\n异常状态累积值提高 20%。",
+             "神威居合蓄力斩的属性伤害和\n异常状态累积值提高 30%。"}
+        },{
+            {"Sacred Sheathe late entry +50%.\nCharge startup speed +10%.",
+             "Sacred Sheathe late entry +125%.\nCharge startup speed +20%.",
+             "Sacred Sheathe late entry +200%.\nCharge startup speed +40%."},
+            {"Special Sheathe entry speed +10%.\nSacred Sheathe is unchanged.",
+             "Special Sheathe entry speed +20%.\nSacred Sheathe is unchanged.",
+             "Uses the fastest Special Sheathe.\nSacred Sheathe is unchanged."},
+            {"Sacred Sheathe steps travel 50%\nfarther in all four directions.",
+             "Sacred Sheathe steps travel 75%\nfarther in all four directions.",
+             "Sacred Sheathe steps travel 100%\nfarther in all four directions."},
+            {"Sheathe to build frost, up to 45.\nHits spend frost. Raw and element\nrise by 5% at 15 frost.",
+             "Sheathe to build frost, up to 80.\nHits spend frost. Raw and element\nrise by 5% / 20% at 15 / 45 frost.",
+             "Sheathe to build frost, up to 100.\nHits spend frost. At 15 / 45 / 80,\nraw and element gain 5% / 20% / 30%."},
+            {"Silkbinds boost Wirebug recovery\nby 5%, then 10% / 20% at 10 / 20 hits.\nHits refresh 15s. Sheathing ends it.",
+             "Silkbinds boost Wirebug recovery\nby 7%, then 15% / 30% at 10 / 20 hits.\nHits refresh 15s. Sheathing ends it.",
+             "Silkbinds boost Wirebug recovery\nby 10%, then 20% / 40% at 10 / 20 hits.\nHits refresh 15s. Sheathing ends it."},
+            {"Charged Sacred Sheathe slashes gain\n10% element and status buildup.",
+             "Charged Sacred Sheathe slashes gain\n20% element and status buildup.",
+             "Charged Sacred Sheathe slashes gain\n30% element and status buildup."}
+        }
+    };
+    unsigned index=skill->first_setting;
+    if(index<WORLD_SACRED_QUICK_SHEATHE_LEVEL || index>WORLD_CHARGE_MASTER || !level || level>3)
+        return skill->help;
+    return effects[!!ml_ls_use_english()][index-WORLD_SACRED_QUICK_SHEATHE_LEVEL][level-1];
+}
+
+
+const char *ml_ls_book_label(unsigned page,unsigned row)
+{
+    return row<BOOK_COMMON_ROW?book_rows[row].choices[settings_choice(&book_rows[row],page)]:"";
+}
+#endif
+static Word word(Word obj, unsigned off) { return *(Word *)(obj + off); }
+static unsigned char *byte_at(Word obj, unsigned off) { return (unsigned char *)(obj + off); }
+static Word native(unsigned offset, Word a, Word b, Word c, Word d)
+{
+    return ((Call)(main_base + offset))(a, b, c, d);
+}
+static const char *world_name(void)
+{
+#if ML_WORLD_STYLE_ENHANCED
+    return LS_TEXT("崛起风格","Rise Style");
+#else
+    return LS_TEXT("世界风格","World Style");
+#endif
+}
+static void set_text(Word ui, unsigned node, unsigned part, const char *value)
+{
+    native(0x56ea08, ui, node, part, (Word)value);
+}
+static Word ls_open_flags;
+static Word description(Word down, Word kind, Word row, Word page)
+{
+    if (!installed || !box_controller || down != word(box_controller, 8) ||
+        kind != 0)
+        return original_description(down, kind, row, page);
+#if ML_WORLD_STYLE_ENHANCED
+    if (editing_settings) {
+        Word result = original_description(down,kind,0,page);
+        native(0x56e528,down,6,0,0);
+        unsigned parent=editing_settings==BOOK_PICKER?picker_parent:editing_settings;
+        unsigned group=editing_settings==BOOK_PICKER?pick_row:row;
+        if(group<settings_count(parent)){
+            const struct BookRow *skill=settings_row(parent,group);
+            unsigned value=editing_settings==BOOK_PICKER?row:selected_choice(parent,group);
+            set_text(down,2,2,value<skill->count?skill->choices[value]:skill->title);
+            set_text(down,3,2,skill_detail(skill,value));
+        }
+        return result;
+    }
+#endif
+    return original_description(down,kind,row,page);
+}
+#if ML_WORLD_STYLE_ENHANCED
+static void art_panel(Word menu,unsigned hide)
+{
+    if(hide && !art_panel_hidden){
+        art_window_visible=native(0x545600,word(menu,0x24),12,0,0);
+        art_list_visible=native(0x545600,word(menu,0x24),13,0,0);
+        art_panel_hidden=1;
+    }
+    if(art_panel_hidden){
+        native(0x56e528,menu,12,hide?0:art_window_visible,0);
+        native(0x56e528,menu,13,hide?0:art_list_visible,0);
+        if(!hide)art_panel_hidden=0;
+    }
+}
+#endif
+static Word open_menu(Word box, Word menu, Word down, Word flags)
+{
+    box_controller=0;editing_settings=BOOK_CLOSED;art_panel_hidden=0;
+    Word result=original_open(box,menu,down,flags);
+    if(installed && box && menu && down && word(menu,100)==7){
+        ls_open_flags=flags;
+        box_controller=box;
+    }
+    return result;
+}
+#if ML_WORLD_STYLE_ENHANCED
+/* The equipment box refreshes its bottom help separately, after box_tick.
+ * Fill its native message cache first so its next tick keeps our text. */
+static void settings_prompt(Word box,const char *text)
+{
+    Word root=word(main_base,0x1838bd8);
+    Word gui=root?word(root,0):0;
+    Word screen=gui?native(0x55d2b4,gui,0,0,0):0;
+    Word help=screen?native(0x65cb3c,screen,4,0,0):0;
+    if(!help)return;
+    *(unsigned short *)(help+0x5a)=0;
+    native(0x54a7b0,box,0,0,0);
+    if(text){
+        Call draw=(Call)word(word(help,0),0x64);
+        draw(help,(Word)text,0,0);
+    }
+}
+/* The shield-axe menu adds child 3 to the shared style_name scene.
+ * Keep the native detail box usable if another village archive wins priority. */
+static unsigned has_value_column(Word menu)
+{
+    Word layout=word(menu,0x24);
+    Word rows=layout?word(layout,0xf8):0;
+    Word row=rows?word(rows,4*settings_nodes[0]):0;
+    Word root=row?word(row,0xdc):0;
+    Word scene=root?word(root,0x9c):0;
+    return scene && *(const uint16_t *)(scene+4)==4;
+}
+static void clear_values(Word menu)
+{
+    if((editing_settings && editing_settings!=BOOK_PICKER) && has_value_column(menu))
+        for(unsigned i=0;i<BOOK_ROW_COUNT;++i)native(0x56e530,menu,settings_nodes[i],3,0);
+}
+#define LS_LEVELS {"Off","Lv 1","Lv 2","Lv 3"}
+static const struct BookSummary {
+    const char *title;
+    const char *choices[4];
+} book_summary_en[] = {
+    {"Draw Attack", {"Step Slash","Double Slash"}},
+    {"Spirit Combo", {"Roundslash","Reckoning"}},
+    {"Sheathe Combo", {"Special","Sacred"}},
+    {"Silkbind ZL+X", {"Tempered Blade","Sakura Slash","Soaring Kick"}},
+    {"Silkbind ZL+A", {"Serene Pose","Harvest Moon"}},
+    {"LS Settings", {0}},
+}, common_summary_en[] = {
+    {"Quick Sheathe", {"Off","Special","Sacred","Both"}},
+    {"Sacred Step Range", LS_LEVELS},
+    {"Frostcraft", LS_LEVELS},
+    {"Wind Mantle", LS_LEVELS},
+    {"Charge Master", LS_LEVELS},
+    {"Button Hints", {"Off","On"}},
+    {"Dash / Spirit", {"Native","Split"}},
+    {"LS Skills", {0}},
+    {"Special Sheathe", LS_LEVELS},
+    {"Sacred Sheathe", LS_LEVELS},
+};
+#undef LS_LEVELS
+_Static_assert(sizeof(book_summary_en)/sizeof(*book_summary_en)==BOOK_ROW_COUNT,
+               "English scroll overview must match the normal scroll rows");
+_Static_assert(sizeof(common_summary_en)/sizeof(*common_summary_en)==COMMON_ROW_COUNT,
+               "English settings overview must match the normal settings rows");
+static void show_settings_page(Word box,unsigned view,unsigned selected)
+{
+    Word menu=word(box,4),down=word(box,8);
+    if(editing_settings==BOOK_CLOSED)
+        detail_pages_visible=native(0x545600,word(down,0x24),6,0,0);
+    if(view!=editing_settings)clear_values(menu);
+    editing_settings=view;
+    art_panel(menu,1);
+    native(0x56e528,down,6,0,0);
+    const struct BookRow *picker=view==BOOK_PICKER?settings_row(picker_parent,pick_row):0;
+    unsigned count=picker?picker->count:settings_count(view);
+    unsigned values=!picker && has_value_column(menu);
+    unsigned marked=picker?selected_choice(picker_parent,pick_row):BOOK_ROW_COUNT;
+    native(0x54edec,box+12,count,1,0);
+    native(0x54ee34,box+12,count,3,0);
+    native(0x557d90,box+12,selected,0,0);
+    native(0x5c5500,word(menu,88),count,0,0);
+    const unsigned english=ml_ls_use_english();
+    const struct BookSummary *summary=0;
+    if(english && !picker)
+        summary=view==BOOK_PAGE?book_summary_en:common_summary_en+common_start(view);
+    const char *heading=picker?picker->title:view==BOOK_SKILLS?skill_heading():
+        view==BOOK_SHEATHE?common_rows[0].title:view==BOOK_COMMON?book_rows[BOOK_COMMON_ROW].title:book_names[edit_book];
+    set_text(menu,5,3,heading);
+    for(unsigned i=0;i<count;++i){
+        const struct BookRow *setting=picker?picker:settings_row(view,i);
+        native(0x56e530,menu,settings_nodes[i],1,i==marked);
+        set_text(menu,settings_nodes[i],2,picker?picker->choices[i]:
+            view==BOOK_COMMON && i==SKILL_LINK?skill_heading():(summary?summary[i].title:setting->title));
+        if(values){
+            native(0x56e530,menu,settings_nodes[i],3,setting->count!=0);
+            if(setting->count){
+                unsigned choice=selected_choice(view,i);
+                const char *value=summary?summary[i].choices[choice]:setting->choices[choice];
+                if(!english && setting->first_setting==WORLD_SACRED_EVADE_EXTENDER){
+                    static const char *const levels[]={"关闭","Lv1","Lv2","Lv3"};
+                    value=levels[choice];
+                }
+                set_text(menu,settings_nodes[i],3,value);
+            }
+        }
+    }
+    native(0x548e24,box,0,0,0);
+    settings_prompt(box,view==BOOK_PAGE?LS_TEXT("L/R 切换书页  X 太刀设置  A 选择  B 返回","L/R Scroll   X Setup   A Edit   B Back"):
+        !picker?LS_TEXT("A 选择  B 返回","A Select   B Back"):
+        skill_full(picker_parent,pick_row)?full_hint():LS_TEXT("A 确定  B 返回","A Confirm   B Back"));
+}
+static void close_settings(Word box)
+{
+    Word menu=word(box,4);
+    clear_values(menu);
+    editing_settings=BOOK_CLOSED;
+    native(0x56e528,word(box,8),6,detail_pages_visible,0);
+    art_panel(menu,0);
+    set_text(menu,5,3,LS_TEXT("选择风格","Select Style"));
+    /* Ask the SDK to rebuild its own page and equipped marker. */
+    original_open(box,menu,word(box,8),ls_open_flags);
+    settings_prompt(box,0);
+}
+static void update_settings(Word box, Word pad)
+{
+    unsigned pressed=word(pad,27644),row=*byte_at(box,25);
+    if(pressed&MENU_B){
+        if(editing_settings==BOOK_PICKER)show_settings_page(box,picker_parent,pick_row);
+        else if(editing_settings==BOOK_SHEATHE)show_settings_page(box,BOOK_SKILLS,0);
+        else if(editing_settings==BOOK_SKILLS)show_settings_page(box,BOOK_COMMON,SKILL_LINK);
+        else if(editing_settings==BOOK_COMMON)show_settings_page(box,BOOK_PAGE,BOOK_COMMON_ROW);
+        else close_settings(box);
+        native(0x54f260,0,2,0,0);
+    }else if(editing_settings==BOOK_PAGE && (pressed&(MENU_L|MENU_R))){
+        edit_book^=1;
+        show_settings_page(box,BOOK_PAGE,row);
+        native(0x54f260,0,0,0,0);
+    }else if(editing_settings==BOOK_PAGE && ((pressed&MENU_X) || ((pressed&MENU_A)&&row==BOOK_COMMON_ROW))){
+        show_settings_page(box,BOOK_COMMON,0);
+        native(0x54f260,0,1,0,0);
+    }else if(pressed&(MENU_UP|MENU_DOWN)){
+        native(0x54ee98,box+12,pressed&(MENU_UP|MENU_DOWN),0,0);
+        native(0x548e24,box,0,0,0);
+    }else if(pressed&MENU_A){
+        if(editing_settings!=BOOK_PICKER && row<settings_count(editing_settings)){
+            if(editing_settings==BOOK_COMMON && row==SKILL_LINK){
+                show_settings_page(box,BOOK_SKILLS,0);
+                native(0x54f260,0,1,0,0);
+                return;
+            }
+            if(editing_settings==BOOK_SKILLS && row==0){
+                show_settings_page(box,BOOK_SHEATHE,0);
+                native(0x54f260,0,1,0,0);
+                return;
+            }
+            picker_parent=editing_settings;
+            pick_row=row;
+            show_settings_page(box,BOOK_PICKER,selected_choice(picker_parent,row));
+            native(0x54f260,0,1,0,0);
+        }else if(editing_settings==BOOK_PICKER){
+            const struct BookRow *setting=settings_row(picker_parent,pick_row);
+            if(row<setting->count){
+                if(row && skill_full(picker_parent,pick_row)){
+                    native(0x54f260,0,3,0,0);
+                    set_text(word(box,8),3,2,full_hint());
+                    return;
+                }
+                unsigned index=setting->first_setting+(picker_parent==BOOK_PAGE?edit_book:0);
+                unsigned saved=index==BOOK_HINTS_SETTING?rise_ls_set_button_hints(row):
+                    gu_native_mod_settings_v1(WORLD_SETTINGS_WRITE,index,row);
+                native(0x54f260,0,saved?6:3,0,0);
+                if(saved)show_settings_page(box,picker_parent,pick_row);
+                else set_text(word(box,8),3,2,LS_TEXT("设置保存失败，请重试。","Could not save settings. Please try again."));
+            }
+        }
+    }
+}
+#endif
+#include "box.inc"
+static unsigned hook(unsigned offset, Call replacement, Call *original)
+{
+    forge_hook_create((void *)(main_base + offset), (void *)replacement, (void **)original);
+    return *original != 0;
+}
+unsigned world_style_menu_install(uintptr_t base)
+{
+    if (installed) return 1;
+    main_base = base;
+    installed = hook(0x6394b8, description, &original_description)
+        && hook(0x5490fc, box_tick, &original_tick)
+        && hook(0x548b7c, open_menu, &original_open);
+    return installed;
+}
