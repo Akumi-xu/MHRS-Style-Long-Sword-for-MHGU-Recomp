@@ -2,6 +2,16 @@
 >
 > My friend [CDD0321](https://github.com/CDD0321/MHGU-WORLD-STYLE-LONG-SWORD) has taken over development of the World-Style Long Sword.
 
+## [当前源码 / Current source · v3.8-Relink](relink/BUILD.md)
+
+`rise-ls` · [源码 / Code](relink/01_plugins/mhw_ls_rebuild/runtime/entry.c) · [构建说明 / Build guide](relink/BUILD.md)
+
+本次更新仅同步 Relink 正式版源码和构建资料。安装包与 Release 保持原样，下方既有下载对应各自标注的版本。构建所需的游戏资源、工具链和私有输入请在本地准备。
+
+This update adds the current Relink source and build notes only. Existing packages and releases retain their listed versions. Supply the required game assets, toolchain and private inputs locally.
+
+---
+
 # 崛起风格太刀 / Rise-Style Long Sword v3.4-Recomp
 
 崛起式居合、气刃派生与铁虫丝技。 Rise-style Iai, Spirit combos and Silkbind attacks.
