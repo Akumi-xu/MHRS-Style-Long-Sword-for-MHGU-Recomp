@@ -1,0 +1,61 @@
+崛起风格太刀 v3.8-Relink
+
+功能
+可独立使用，也可与崛起移动用药 v2.2 和凌光盾斧 v3.8 同装。移动用药需要另装对应模块。
+无需另装 mhgu-sdk。只装本 MOD 时，崛起风格在六种原版风格之后。已装一个 SDK 太刀风格时，崛起排在第八行。霸玉与极之型同时启用时，在「选择风格」按方向键左或右翻到第 2 页。选择 SDK 风格后由对应模组负责战斗。一次只使用一种太刀风格。
+可与黑伤·炽刃 AQ054（4200-HS-Blade 0.54.0，WASM 版）同装，两者可按任意顺序加载。黑伤需另行安装。选择黑伤时由黑伤负责战斗，选择崛起时使用下列操作。
+
+装备太刀后，可在装备箱的「更改风格・狩技」中选择「崛起风格」。按 A 配置朱、苍两书的替换技，按 X 进入太刀设置。两书共用技能设置，纳刀术、神威蓄力回避距离、寒气炼成、风绕、蓄力大师最多选三项。特殊纳刀和神威居合的纳刀速度可以分别调整，共用一个技能位。
+
+MHGU 的收刀术可与太刀设置里的纳刀术同时生效。它加快站立和移动收刀、特殊纳刀起手及神威居合的入鞘段。神威会更早完成入鞘，自动反击的实际时间也会变短。蓄力、手动反击和后续攻击保持各自速度。
+飞燕提高跳跃斩、空中气刃斩的空中攻击、飞翔踢起脚和空中下刺、两种登龙斩七段的物理伤害。地面突刺、落空后的地面斩和落地另起的追击不享受这项加成。体术影响手动先驱、神威垫步、疾翔空中回避和翔虫受身的耐力消耗，发动所需的最低耐力不变。
+
+移动、翻滚、普攻、气刃连段、纳刀、居合和翔虫落地按曙光太刀的动作窗口衔接。收刀在平地普通跑时，直接反推摇杆会先减速再加速。持续冲刺时反推使用独立的刹步位移，松开冲刺键即可恢复普通跑。持刀跑动时反推摇杆会连续转身。突刺后可以提前点 X 或 A 接上捞，出招前松杆就直出，推住方向则最多转约 20°。特殊纳刀中，R 可以在前段接大居合，X 会等到后段再出小居合。见切未成功时接 X 或 A，会随接招逐渐转向，最多约 20°。持刀受击、捂耳或风压结束前，先按 X 再补 A，或先按 A 再补 X，两键都在最后四拍内且按到恢复时可接袈裟斩。过早按住的键不会被后来补的键延长。恢复时按住有效的 B 并推杆，耐力足够就按恢复时的方向翻滚。地形碰撞、受击硬直和倒地时间仍由 MHGU 处理。部分过渡使用 MHGU 载体动作，手感与原作会有差异。
+默认操作下，攻击后按 R+A 见切，R+B 特殊纳刀或神威居合。特殊纳刀后按 X 小居合，按 R 大居合。大居合固定使用崛起式。反击后刀身命中时升一刃，最高红刃，并追加三次追击。空挥或反击失败不掉刃。拔刀时 R+X 使用气刃突刺。可选飞翔踢登龙。启用 R/ZR 分离后，R 用于冲刺和收刀，以上武器操作中的 R 改为 ZR。按 ZL+X+A 疾替。
+
+回避与异常解除
+疾替后回避和翔虫移动中的空中回避成功时，各按一次普通翻滚减轻着火等异常。疾替后回避期间，猎人在浅水起步或从岸上滑进浅水，都按 MHGU 的水地翻滚规则处理灭火等效果。神威蓄力垫步到动作第 6 帧时按短步减轻异常，提前被打断无效。单独疾替、悬停或着地没有这次减免。普通翻滚和收刀蹲下仍由 MHGU 处理。裂伤时收刀停住，松开摇杆按 B 蹲下，等到裂伤解除。中途站起会重置当前一层的进度，已消掉的层数保留。
+
+招式特效
+拔刀和收刀时，刀光集中在刀刃与鞘口交接处。樱花铁虫气刃斩和飞翔踢收线时，虫丝末端会散开少量光点。樱花的追击提示跟随实际命中。
+气刃斩、见切、特殊纳刀、居合、神威居合及铁虫丝技使用《曙光》的动作事件、纹理、网格和材质曲线。刀身刃色跟随练气等级。纳刀和蓄力的边缘光按招式附着在主刀、刀鞘和护臂，持刀时可以与刃色同时显示。神威居合末刀的主刀光比普通气刃斩更亮。居合反击的三道刀光分时出现，追击火花跟随实际命中点。带距离设置的光效在靠近或远离镜头时按各自范围淡出。圆月沿可到达的地面展开，靠近边界时会出现接触光。气刃、居合和神威释放收窄重叠的强光，近镜头保留有色刀线。圆月发动时减轻左手光带重叠造成的泛白，圆环展开后的亮度不变。翻滚、扬尘、环境和通用击中反馈由 MHGU 处理。网格密度、粒子数量、地形和材质表现按 MHGU 与设备预算适配。
+
+请一起安装同版的 mods/RiseLS/ 和 runtime_mods/rise-ls/，保留 longsword.rgba 以及两个用于覆盖旧特效的空 ARC。不要混用旧包。Relink 必须提供场景图集和绘制接口。缺少接口、图集不匹配或绘制被拒时，相关特效会跳过。支持逐像素边缘光的宿主可进一步改善蓄力发光，其他兼容宿主按顶点计算。
+
+安装
+适用 MHGU 1.4.0 和支持原生 Runtime Mods ABI 17 及按平台选库的 MHGUXX-Relink。Windows x64 和 Android ARM64 共用此包。退出游戏并停用重复的太刀动作、旧版插件与资源。
+将 ZIP 解压到当前 Relink 数据根目录，合并同名目录并覆盖本 MOD 文件。数据根目录下应直接出现 runtime_mods/rise-ls/ 和 mods/RiseLS/，无需挑选 DLL 或 SO。若使用自定义目录，将两者分别合并到启动配置实际指定的模块目录和资源目录。
+首次使用时在对应的模组列表启用 rise-ls 和 RiseLS，重启游戏。若用清单管理，保留已有条目，分别在 runtime_mods/enabled.txt 和 mods/load_order.txt 中启用上述名称。安装包不覆盖清单、存档或个人配置。
+请先备份存档。本版适配最多两个额外的 SDK 太刀风格。遇到未知的菜单布局或冲突的挂钩，崛起风格可能不显示或不启用。请保留已有 SDK 模组依赖的文件。回退到旧版后，可能需要重新选择崛起风格。
+Windows 在 Relink 1.0-preview 隔离存档中测试了崛起的拔刀、突刺、特殊纳刀和小居合，以及黑伤的拔刀、轻击和防御。旧版宿主曾在任务内直接关窗时异常退出，建议先保存并返回标题画面。本版 Android 仅编译，联机、实体手柄和全部派生未测。卸载时退出游戏，停用并移走上述两个目录。
+
+Rise Style Long Sword v3.8-Relink
+
+Features
+Works alone or with Rise Mobile Medicine v2.2 and Radiant Ascension Charge Blade v3.8. Moving while drinking requires the separate Mobile Medicine module.
+Rise Style works without mhgu-sdk. It follows the six original styles when installed alone, or appears in row eight with one SDK Long Sword style. With both Hagyoku and Extreme enabled, press Left or Right on the D-pad to open page 2 of the style list. Selecting an SDK style hands combat back to its mod. Only one Long Sword style is active at a time.
+You can install HS Blade AQ054 (4200-HS-Blade 0.54.0, WASM) separately and load the two mods in either order. HS Blade handles combat when selected. Select Rise Style to use the controls below.
+
+Equip a Long Sword and select Rise Style under Change Style / Arts at the Item Box. Press A to configure Switch Skills on the red and blue scrolls. Press X to open Long Sword Settings. Both scrolls share up to three skills from Quick Sheathe, Sacred Sheathe Evade Extender, Frostcraft, Wind Mantle and Charge Master. Special and Sacred Sheathe speed can be adjusted separately and use one skill slot together.
+
+MHGU's Quick Sheath stacks with the Long Sword's Quick Sheathe setting. It speeds up standing and moving sheaths, the start of Special Sheathe and the closing phase of Sacred Sheathe. Sacred Sheathe finishes sooner, shortening the time available for an automatic counter. Charging, manual counters and follow-up attacks keep their own speeds.
+Airborne boosts physical damage from Jumping Slash, the airborne hits of Jumping Spirit Slash, the initial kick and airborne plunging strikes of Soaring Kick, and all seven hits of either Spirit Helm Breaker. The grounded thrust, the grounded slash after a missed kick and new follow-ups started after landing receive no bonus. Constitution affects stamina costs for manual Swap Evade, Sacred Sheathe steps, midair Wiredash evades and Wirefall. The minimum stamina needed to start each action stays the same.
+
+Movement, rolls, normal and Spirit attacks, sheathing, Iai attacks and Wirebug landings use Sunbreak Long Sword transition windows. On level ground, reversing a normal run with the sword sheathed slows the hunter before accelerating again. Reversing a sustained sprint uses its own braking motion. Release sprint to resume running. Reverse the stick while running with your sword drawn to turn without stopping. After a thrust, tap X or A early to queue a Rising Slash. Release the stick before the transition to attack straight ahead, or hold a direction to turn up to 20 degrees. During Special Sheathe, R can trigger Iai Spirit Slash in the opening phase. X waits for the second phase to perform Iai Slash. After an unsuccessful Foresight Slash, X or A turns gradually by up to 20 degrees as the next attack starts. During hit recovery only new inputs near the end are eligible. MHGU controls terrain collision, hit reactions and knockdown duration. Some transitions use MHGU animations and may feel different from Sunbreak.
+After an attack, use R+A for Foresight Slash or R+B for Special Sheathe or Sacred Sheathe. After Special Sheathe, press X for Iai Slash or R for Iai Spirit Slash. Iai Spirit Slash always uses Rise rules. When the blade connects after a successful counter, it raises the Spirit level by one, up to red, and triggers three follow-up strikes. Missing or failing to counter costs no Spirit level. Press R+X while drawn for Spirit Thrust. Soaring Kick is also available for Spirit Helm Breaker. With split controls, R sprints or sheathes and ZR replaces R in the weapon commands above. Use ZL+X+A for Switch Skill Swap.
+
+Evading and clearing ailments
+A successful Swap Evade or midair evade after a Wiredash reduces Fireblight and other eligible ailments once, like a regular roll. During a Swap Evade, MHGU applies its normal water roll effects, including extinguishing fire, whether you start in shallow water or slide into it from dry ground. A Sacred Sheathe charging step uses the smaller step reduction at animation frame 6. An earlier interruption cancels it. Swapping skills, hanging in the air or landing alone grants no reduction. MHGU handles normal rolls and crouching. To cure bleeding, sheathe your sword, stop moving, release the stick and press B to crouch. Standing up resets progress on the current layer. Completed layers stay cleared.
+
+Move effects
+Drawing and sheathing produce a narrow glint where the blade meets the scabbard. Silkbind Sakura Slash and Soaring Kick leave a few sparks at the end of the thread as it retracts. Sakura Slash follow-up effects appear on contact.
+Effects with camera fade settings use their individual depth ranges. Spirit attacks, Foresight Slash, Special Sheathe, Iai attacks, Sacred Sheathe and Silkbind attacks use Sunbreak event timings, textures, meshes and material curves. Spirit level controls the color of the drawn blade. Move-specific highlights on the sword, scabbard and gauntlets can appear alongside that color. The last cut of Sacred Sheathe has a brighter arc than a normal Spirit Slash. A successful Iai Spirit Slash displays three staggered cuts. Follow-up sparks track actual contact points. Harvest Moon follows reachable terrain and shows a contact effect near its edge. Overlapping flares are reduced during Spirit, Iai and Sacred Sheathe attacks so the colored arc stays visible up close. Harvest Moon softens the overlapping launch flashes at the left hand while keeping the established ring brightness. MHGU handles rolls, dust, environmental effects and general hit feedback. Mesh density, particles, terrain and shading are adapted to MHGU and the rendering budget.
+
+Install matching versions of mods/RiseLS/ and runtime_mods/rise-ls/. Keep longsword.rgba and the two empty ARC files that replace legacy assets. Relink needs the scene atlas and drawing interfaces. Missing interfaces, an incompatible atlas or a rejected draw will suppress the affected visuals. Hosts with per-pixel rim support provide smoother highlights. Other compatible builds use per-vertex shading.
+
+Installation
+Requires MHGU 1.4.0 and MHGUXX-Relink with native Runtime Mods ABI 17 and platform-specific library selection. One ZIP supports Windows x64 and Android ARM64. Exit the game and disable duplicate Long Sword movesets, legacy plugins and duplicate resources.
+Extract into the active Relink data root. Merge matching directories and replace this mod's files. The root should contain runtime_mods/rise-ls/ and mods/RiseLS/ directly. Relink selects the DLL or SO automatically. With custom paths, merge each folder into the runtime mod or resource directory used by your launcher.
+On first use, enable rise-ls and RiseLS in the respective mod lists and restart. If you manage lists manually, keep existing entries and enable those names in runtime_mods/enabled.txt and mods/load_order.txt respectively. The package does not overwrite these lists, saves or personal settings.
+Back up your save first. This build supports up to two extra SDK Long Sword styles. An unknown menu layout or a conflicting hook can prevent Rise Style from appearing or loading. Keep the files required by any SDK mods you use. After rolling back to an older version, you may need to reselect Rise Style.
+Windows tests used an isolated Relink 1.0-preview save. They covered drawing, Thrust, Special Sheathe and Iai Slash with Rise Style, plus drawing, light attacks and guarding with HS Blade. Older hosts occasionally crashed when closed during a quest. Save and return to the title screen before closing. This Android build was compiled only. Multiplayer, physical controllers and the full move tree were not tested. To uninstall, exit the game, disable both entries and remove their two folders.
